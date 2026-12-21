@@ -176,3 +176,39 @@ same cell of `<name>_color.png` and `<name>_light.png`. The colour should match 
 1 / 255 of rounding. A difference is a bug in the port, not a new take.
 
 Count the differing pixels with any image diff tool, for example ImageMagick: `compare -metric AE sheet_cell.png port_cell.png null:`.
+
+## Ground contact in an orthographic 3D scene
+
+A straight horizontal cut across a ring, flame or tilted disk can be a depth intersection.
+Compare the sheet and the in-engine frame at the same instant. If the sheet is intact,
+inspect the bottom edge of the transformed quad relative to the ground before enlarging the cell.
+
+Keep the scorch, fracture or expanding shock ring on a ground-aligned card with a small
+depth bias. Give the falling object, fire and debris their own camera-facing card.
+For example, a meteor with contact on zero-based frame 3 at 55 ms per frame starts its
+horizontal shock ring at 165 ms. Use the animation clock for both layers. A separate
+finishing explosion needs its own clearance check.
+
+For a flat floor, an orthographic camera looking down at 45 degrees, Y up, camera toward
++Z, and a billboard rotated -45 degrees about X, use this conservative placement for a
+card whose pivot lies on the floor. Cell pixels run downward from the top left.
+
+```text
+below = max(0, cell_height_px - pivot_y_px) * units_per_px * abs(scale)
+lift = below / sqrt(2) + small_world_space_bias
+position = floor_anchor + (0, lift, lift)
+```
+
+The equal Y and Z offsets are parallel to the view axis. They preserve the projected
+pivot, unlike a Y-only offset. In a flat-ground test the bottom edge now clears the
+floor by the bias. For other orthographic views, let d be the unit vector toward the
+camera, n the upward floor normal and h the lowest signed corner height. Offset by
+`d * max(0, bias - h) / dot(n,d)` only when that dot product is safely positive.
+Transform the displacement into parent space when attaching the effect. Avoid excessive
+offsets that draw through foreground props. Perspective cameras, slopes and moving
+occluders need separate checks.
+
+**Regression check.** Verify positive corner clearance and unchanged screen coordinates
+for the pivot. Compare before and after at the same camera, cast direction and times.
+Inspect the near rim at maximum expansion and again during the final burst. A clean
+sheet alone cannot establish that the in-game depth test passes.

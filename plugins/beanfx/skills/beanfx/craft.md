@@ -57,6 +57,25 @@ into another round.
 - A mirrored side sheet still reads when flipped: no text or glyph, no part that must stay on one side. When it
   fails, set mirror False and draw the west sheet.
 
+### Plan a layered impact
+
+Sketch four aligned views of one peak when a reference is useful. Show the ground mark,
+airborne silhouette, loose particles and composite with the same pivot and margins.
+Use them to decide which parts need independent placement and clocks. A concept grid
+is a guide to redraw from, not a set of registered transparent frames.
+
+- Match the scar to the attack path. Sample the finishing arc for a curved slash.
+  Reserve radial fractures for a radial blow.
+- For N evenly spaced fragments sample one turn with i from 0 through N-1.
+  When drawing back-to-front in pairs for even N, use angles
+  `back ± (j + 0.5) * 2π / N` for j from 0 through N/2-1. The half step prevents
+  a duplicated rear fragment and a gap in front.
+- Count simultaneous emitters. Six projectiles with five swords painted on each
+  produce thirty overlapping blades. Draw one per projectile and stage the formation
+  before launch if the damaging flight is brief.
+- Split a horizontal ground wave from the upright impact in 3D. See
+  [ground contact](porting.md#ground-contact-in-an-orthographic-3d-scene).
+
 ## Peak first, then derive
 
 Draw the carrier whole at its peak pose before any other state and look at it once
