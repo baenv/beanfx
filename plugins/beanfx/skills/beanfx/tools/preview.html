@@ -138,16 +138,25 @@ function loadImage(src) {
 // Fetches <name>.json and its sheets (every page when the sheet splits). light: false skips the light sheet and
 // draws the baked <name>.png instead.
 async function loadFx(url, { light = true } = {}) {
+  const json = await fetchJson(url);
+  return loadSheet(url, json, light);
+}
+
+async function fetchJson(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error("beanfx: cannot load " + url);
-  const json = await res.json();
+  return res.json();
+}
+
+async function loadSheet(url, json, light) {
   const base = new URL(".", new URL(url, location.href)).href;
   const bfx = json.meta.beanfx;
   const pages = bfx.pages || [{ image: bfx.sheet || json.meta.image, color: bfx.color, light: bfx.light }];
   const split = light && pages.every((p) => p.color && p.light);
   const load = (key) => Promise.all(pages.map((p) => loadImage(base + p[key])));
-  const images = split ? { color: await load("color"), light: await load("light") } : { sheet: await load("image") };
-  return fromJson(json, images);
+  if (!split) return fromJson(json, { sheet: await load("image") });
+  const [color, glow] = await Promise.all([load("color"), load("light")]);
+  return fromJson(json, { color, light: glow });
 }
 
 // The asset from parsed JSON and loaded images; loadFx calls it, tests and custom loaders may too.
@@ -201,9 +210,18 @@ function createFx(asset, opts = {}) {
   // hits as frames local to the range; only the ones inside it play
   const hits = ((m.act && m.act.hits) || []).filter((h) => h.frame >= a && h.frame <= b).map((h) => ({ ...h, at: h.frame - a }));
 
+  // Explicit x/y are already pivot coordinates. Only caster-relative spawns apply offsets.
+  let [x, y] = opts.caster ?? [opts.x ?? 0, opts.y ?? 0];
+  const offset = m.caster?.offset;
+  if (opts.caster && offset) {
+    const dir = opts.direction ?? m.caster.directions?.[row] ?? m.row_names?.[row];
+    const pair = Array.isArray(offset) ? offset : offset[dir];
+    if (!pair) throw new Error("beanfx: missing caster offset for " + dir);
+    x += pair[0] * (opts.flip ? -1 : 1) * (opts.scale || 1);
+    y += pair[1] * (opts.scale || 1);
+  }
   const fx = {
-    x: opts.x || 0,
-    y: opts.y || 0,
+    x, y, row, duration: total,
     flip: !!opts.flip,
     scale: opts.scale || 1,
     lightGain: opts.lightGain ?? m.light_gain ?? 1,
@@ -262,6 +280,7 @@ function createFx(asset, opts = {}) {
       if (h) {
         abs = f;
         fx.t = timeOf(f);
+        fx.frame = a + local;
         strike(h);
         if (opts.onHit) opts.onHit(h, fx);
         dt = 0;
@@ -311,6 +330,88 @@ function createFx(asset, opts = {}) {
   };
 
   return fx;
+}
+
+// Load only the three game sheets. The joined sheet describes the preview range.
+async function loadProjectile(url, options = {}) {
+  const meta = (await fetchJson(url)).meta.beanfx;
+  const base = new URL(url, location.href);
+  const [cast, travel, impact] = await Promise.all(["cast", "travel", "impact"].map((key) => {
+    const file = meta.parts?.[key]?.json;
+    if (!file) throw new Error("beanfx: missing parts." + key + ".json");
+    return loadFx(new URL(file, base), options);
+  }));
+  return { meta, cast, travel, impact };
+}
+
+// from and to are world-space sockets sampled at spawn. Travel is measured in
+// world px/s. The loop length controls the animation, never the arrival time.
+function createProjectile(asset, opts) {
+  const { meta, cast, travel, impact } = asset;
+  const { from, to, speed = 1, scale = 1, lightGain } = opts;
+  const velocity = opts.velocity ?? meta.parts.travel.speed * scale;
+  if (!Number.isFinite(velocity) || velocity <= 0) throw new Error("beanfx: expected positive travel speed");
+  const [x, y] = from, [tx, ty] = to;
+  if (![x, y, tx, ty].every(Number.isFinite)) throw new Error("beanfx: expected two [x, y] sockets");
+  const dx = tx - x, dy = ty - y, heading = Math.atan2(dy, dx);
+  const flight = Math.hypot(dx, dy) / velocity;
+  const play = (part, loop) => createFx(part, {
+    x, y, loop, scale, lightGain, heading, end: loop ? "loop" : "remove",
+    flip: !(part.meta.rows > 1) && part.meta.mirror !== false && (dx < 0) !== (part.meta.facing === "west")
+  });
+  let current = play(cast, false);
+  const release = meta.states?.travel ? meta.states.travel[0] / meta.fps : current.duration;
+  if (!(release >= 0 && release <= current.duration + 1e-9)) throw new Error("beanfx: travel starts outside cast");
+  const hit = meta.act?.hits?.[0];
+  if (meta.act?.hits?.length > 1 || (hit && meta.states?.impact && hit.frame !== meta.states.impact[0])) {
+    throw new Error("beanfx: expected one contact at impact start");
+  }
+  const arrival = release + flight;
+  const shot = {
+    stage: "cast", release, arrival, done: false,
+    get asset() { return asset[shot.stage]; }, get row() { return current.row; },
+    get x() { return current.x; }, get y() { return current.y; },
+    get frame() { return current.frame; }, get flip() { return current.flip; },
+    get shake() { return current.shake; }, get flash() { return current.flash; },
+    get frozen() { return current.frozen; },
+    draw(ctx) { current.draw(ctx); },
+    update(dt) {
+      if (shot.done) return shot;
+      dt *= speed;
+      if (shot.stage === "cast") {
+        const left = release - current.t;
+        if (dt + 1e-9 < left) { current.update(dt); return shot; }
+        dt = Math.max(0, dt - left);
+        shot.stage = "travel";
+        current = play(travel, true);
+      }
+      if (shot.stage === "travel") {
+        const left = flight - current.t;
+        if (dt + 1e-9 < left) {
+          current.update(dt);
+          current.x = x + dx * (current.t / flight);
+          current.y = y + dy * (current.t / flight);
+          return shot;
+        }
+        dt = Math.max(0, dt - left);
+        shot.stage = "impact";
+        // Move the joined contact to impact frame zero, including its hit-stop.
+        const local = hit ? { ...hit, frame: 0, t: 0 } : null;
+        const act = local ? { hits: [local] } : impact.meta.act;
+        current = play({ ...impact, meta: { ...impact.meta, act } }, false);
+        current.x = tx;
+        current.y = ty;
+        opts.onImpact?.(hit ? { ...local, t: arrival } : null, shot);
+      }
+      current.update(dt);
+      if (current.done) {
+        shot.done = true;
+        opts.onEnd?.(shot);
+      }
+      return shot;
+    }
+  };
+  return shot;
 }
 // RUNTIME END
 
@@ -426,7 +527,7 @@ async function loadParts(m, base) {
   for (const [name, p] of Object.entries(m.parts || {})) {
     // a part placed away from the body (offset, knobs/placement.md) is already in the joined sheet; only parts
     // that ride on the caster (an aura) draw again here
-    if (p.anchor !== "caster" || p.offset || !p.json || !VFS.has(base + p.json)) continue;
+    if ((name === "cast" && m.parts.travel && m.parts.impact) || p.anchor !== "caster" || p.offset || !p.json || !VFS.has(base + p.json)) continue;
     out.push({ name, layer: p.layer || "front", directions: p.directions || null, asset: await loadFxFile(base + p.json) });
   }
   return out;
@@ -605,6 +706,13 @@ async function select(it) {
       if (token !== S.loadToken) return;
       S.asset = asset;
       asset.parts = await loadParts(asset.meta, dirOf(it.data.path));
+      const parts = asset.meta.parts;
+      const stages = ["cast", "travel", "impact"];
+      if (stages.every(k => parts?.[k]?.json && VFS.has(dirOf(it.data.path) + parts[k].json)) &&
+          !(asset.meta.act?.hits?.length > 1)) {
+        const [cast, travel, impact] = await Promise.all(stages.map(k => loadFxFile(dirOf(it.data.path) + parts[k].json)));
+        asset.projectile = { meta: asset.meta, cast, travel, impact };
+      }
       asset.sound = loadSound(asset.meta, dirOf(it.data.path));
       $("soundlab").hidden = !asset.sound;
       const rigName = asset.meta.caster?.rig;
@@ -1000,15 +1108,19 @@ function fxRowFor(dirName) {
   return rowOf(HEADING[dirName] ?? 0, rows);
 }
 
-function spawnFx(x, y, state) {
+function spawnFx(x, y, state, target) {
   if (S.kind !== "fx") return;
   const side = S.asset.meta.view !== "top-down";
   const row = fxRowFor(P1.dir);
-  const flip = side && P1.flip, off = castOffset(S.asset.meta.caster, P1.dir, flip);
-  const fx = createFx(S.asset, { x: x + off[0], y: y + off[1], row, flip, speed: Number($("speed").value),
-    ...(state ? { state, end: "remove" } : {}) });
-  fx.row = row;
-  P1.effects.push(fx);
+  const flip = side && P1.flip, speed = Number($("speed").value);
+  if (S.asset.projectile && !state) {
+    const range = S.asset.meta.act?.target?.x ?? 80;
+    const dest = target ?? [x + (flip ? -range : range), y];
+    P1.effects.push(createProjectile(S.asset.projectile, { from: [x, y], to: dest, speed }));
+  } else {
+    P1.effects.push(createFx(S.asset, { caster: [x, y], direction: P1.dir, row, flip, speed,
+      ...(state ? { state, end: "remove" } : {}) }));
+  }
   for (const p of S.asset.parts || []) {  // an aura rides on the caster while it plays
     const a = createFx(p.asset, { x, y, row: partRow(p, P1.dir), flip, speed: Number($("speed").value) });
     Object.assign(a, { row: partRow(p, P1.dir), asset: p.asset, layer: p.layer, follow: true });
@@ -1105,6 +1217,11 @@ function renderPlay() {
     ? `<b>${rig.name}</b> ${P1.anim} facing ${P1.dir}   effect ${fxName}   live effects ${P1.effects.length}` +
       (P1.combo ? `   combo step ${P1.combo.i + 1}/${P1.combo.steps.length}${P1.combo.queued ? " (next queued)" : ""}` : "")
     : `<b>no caster</b>   click the stage or press J to fire ${fxName}`;
+  if (S.asset?.projectile) {
+    const shot = P1.effects.findLast(fx => fx.stage);
+    $("info").textContent = "Click a target to test range" + (shot ?
+      ` · ${shot.stage} at (${Math.round(shot.x)}, ${Math.round(shot.y)}) · release ${shot.release.toFixed(3)} s · hit ${shot.arrival.toFixed(3)} s` : "");
+  }
 }
 
 // ---------- keys and controls ----------
@@ -1143,7 +1260,10 @@ for (const x of $("bgs").children) x.classList.toggle("on", x.dataset.bg === S.b
 stage.addEventListener("click", (e) => {
   if (S.mode !== "play") return;
   const r = stage.getBoundingClientRect();
-  spawnFx(Math.round(((e.clientX - r.left) / r.width) * PLAY.W), Math.round(((e.clientY - r.top) / r.height) * PLAY.H));
+  const x = Math.round(((e.clientX - r.left) / r.width) * PLAY.W);
+  const y = Math.round(((e.clientY - r.top) / r.height) * PLAY.H);
+  if (S.asset?.projectile) spawnFx(P1.x, P1.y, null, [x, y]);
+  else spawnFx(x, y);
 });
 
 window.addEventListener("keydown", (e) => {

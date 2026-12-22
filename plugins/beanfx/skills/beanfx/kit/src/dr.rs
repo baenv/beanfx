@@ -775,6 +775,11 @@ fn command(ctx: &Ctx, out: &Path, args: &[String]) -> Result<u8, String> {
 /// The runner behind `main`, given the draft folder and the command-line arguments.
 pub fn run(fx: &(dyn Effect + Sync), dir: &Path, args: &[String]) -> Result<u8, String> {
     let ctx = Ctx { fx, sp: fx.spec() };
+    for pt in &ctx.sp.parts {
+        if pt.frames == 0 || pt.w == 0 || pt.h == 0 {
+            return Err(format!("part {}: expected positive frames and cell size", pt.key));
+        }
+    }
     let sp = &ctx.sp;
     let name = sp.name.as_str();
     let out = dir.join("out");
@@ -866,6 +871,9 @@ pub fn run(fx: &(dyn Effect + Sync), dir: &Path, args: &[String]) -> Result<u8, 
         windup: sp.windup, poses: sp.poses.clone(), target: sp.target.clone(), extra: Some(extra.clone()), hold: sp.hold,
         ..Default::default()
     })?;
+    if let Err(e) = fc::check_projectile(&meta["meta"]["beanfx"]) {
+        bad.push(e);
+    }
     write_variants(&ctx, &out, &cols, &measured, &extra)?;
     if let Some(p) = ex::page(out.join("sheets").join(format!("{name}.json")), Default::default())? {
         println!("page: {}", p.display());
@@ -879,7 +887,10 @@ pub fn run(fx: &(dyn Effect + Sync), dir: &Path, args: &[String]) -> Result<u8, 
     // every seed's frames drawn in parallel first, then handed to check_seeds in its own order
     let (seeds, step) = ([2u64, 3, 7], 2);
     let order: Vec<(u64, usize)> = seeds.iter().flat_map(|&sd| (0..sp.n).step_by(step).map(move |f| (sd, f))).collect();
-    let mut drawn = par(order.len(), |i| ctx.sheet(order[i].1, order[i].0).map(|c| c.col))?.into_iter();
+    let mut drawn = par(order.len(), |i| {
+        let (seed, f) = order[i];
+        if seed == sp.seed { Ok(cols[f].clone()) } else { ctx.sheet(f, seed).map(|c| c.col) }
+    })?.into_iter();
     bad.extend(ex::check_seeds(|_, _| drawn.next().unwrap_or_else(|| Array3::zeros((sp.h, sp.w, 4))), sp.n, &seeds, step)?);
     if let Some(act) = meta.pointer("/meta/beanfx/act") {
         bad.extend(ex::check_act(act, sp.n as i64, sp.fps, sp.looped)?);

@@ -77,6 +77,15 @@ the fields with `fc` (`kit/src/fc.rs`) and pass the whole meta through `fc::chec
   `impact` (anchor target, one-shot, the hit and dissolve). Keep the joined preview sheet and gif too, for review. When the owner wants one fixed-range sheet, record `target` and its mirror and say the range is
   fixed in the report.
 
+**Single projectile timing.** Use `tools/projectile.rs` as the layout example. Give the joined preview
+three inclusive ranges in `Spec.states` named `cast`, `travel`, `impact`. Use one release frame for the pose
+and travel start. Set the first hit to the impact start. For a horizontal preview put the range in
+`Spec.target.x` and set `travel.more["speed"]` to `range * fps / flight_frames`. The flight duration is
+independent of the travel loop length. Draw each part on its local clock, with the launch point, projectile
+centre and hit point as their respective pivots. The Control tab tests actual parts at clicked destinations.
+Report the socket positions the game should provide. A caster-relative ground strike uses `caster.offset`
+once at spawn. A game-supplied target already gives the final world position.
+
 **Sound (only when the brief asks for it; `knobs/sound.md`).** After `ex::write`, `sfx::write(out, NAME, Some(&mut meta),
 sfx::Write { seed: 1, voice: "retro".into(), element, .. Default::default() })` (`kit/src/sfx.rs`) synthesises the sound from the effect's own data and adds
 `meta.beanfx.sound`: a hit cue per act hit by its weight, a charge, whoosh, tail or boom per state by its name, a

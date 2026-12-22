@@ -9,11 +9,13 @@ SKILL="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"  # this skill (plugin inst
 ROOT="${BEANFX_PROJECT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 PIXELFX_URL="https://github.com/patch-gg/pixelfx"
 want_pixelfx=0
+projectile=0
 draft=""
 kit_status=0
 refresh_kit=0
 while [ $# -gt 0 ]; do
   case "$1" in
+    --projectile) projectile=1 ;;
     --pixelfx) want_pixelfx=1 ;;
     --draft) draft="${2:-}"; [ -n "$draft" ] || { printf '%s\n' "--draft needs a name"; exit 1; }; shift ;;
     --kit-status) kit_status=1 ;;
@@ -23,6 +25,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 fail=0
+if [ "$projectile" = 1 ] && [ -z "$draft" ]; then
+  printf '%s\n' "--projectile needs --draft <name>"; exit 1
+fi
 if [ $refresh_kit -eq 1 ] && [ -z "$draft" ]; then
   printf '%s\n' "--refresh-kit needs --draft <name>"; exit 1
 fi
@@ -70,7 +75,7 @@ kit_files() {
 }
 if [ -n "$draft" ]; then
   case "$draft" in
-    */*|.*) say "draft: bad name '$draft'"; exit 1 ;;
+    */*|.*|*\&*|*\\*) say "draft: bad name '$draft'"; exit 1 ;;
   esac
   DDIR="$ROOT/drafts/$draft"
   DKIT="$DDIR/kit"
@@ -96,19 +101,7 @@ if [ -n "$draft" ]; then
   fi
   if [ ! -f "$DDIR/Cargo.toml" ]; then
     mkdir -p "$DDIR/src" "$DDIR/.cargo"
-    cat > "$DDIR/Cargo.toml" <<TOML
-[package]
-name = "$draft"
-version = "0.1.0"
-edition = "2021"
-publish = false
-
-[dependencies]
-beanfx = { path = "kit", package = "beanfx-$draft" }
-
-[profile.release]
-opt-level = 3
-TOML
+    sed "s/@draft@/$draft/g" "$SKILL/tools/draft.toml" > "$DDIR/Cargo.toml" || exit 1
     cat > "$DDIR/.cargo/config.toml" <<'TOML'
 # every draft builds into the project's one target folder, so the kit and its crates build once
 [build]
@@ -118,7 +111,10 @@ TOML
     [ -f "$DDIR/Cargo.lock" ] || cp "$SKILL/kit/Cargo.lock" "$DDIR/Cargo.lock"
     say "draft: wrote drafts/$draft/Cargo.toml and .cargo/config.toml"
   fi
-  if [ ! -f "$DDIR/src/main.rs" ]; then
+  if [ "$projectile" = 1 ] && [ ! -f "$DDIR/src/main.rs" ]; then
+    cp "$SKILL/tools/projectile.rs" "$DDIR/src/main.rs" || exit 1
+    say "draft: wrote drafts/$draft/src/main.rs (projectile)"
+  elif [ ! -f "$DDIR/src/main.rs" ]; then
     cat > "$DDIR/src/main.rs" <<'RS'
 //! Starter draft: a spark that swells and fades in a 32x32 cell over 10 frames. Replace it with the effect.
 //! Run: cargo run --release -q (out/, exit 1 on a failed check); `look 2 5`, `glow` for quick looks.

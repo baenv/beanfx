@@ -1,7 +1,6 @@
 //! light.py: the additive glow pass of an effect, drawn on its own sheet `<name>_light`.
 //! Light is an `Array2<f64>` buffer over a `Canvas`; one defaulted argument is a trailing parameter, several make a struct.
 
-use crate::fl::checker;
 use crate::np;
 use ndarray::Array2;
 use std::f64::consts::TAU;
@@ -77,10 +76,16 @@ pub fn glow_ring(l: &mut Array2<f64>, c: &Canvas, x: f64, y: f64, big_r: f64, r:
     }
 }
 
+const BAYER4: [[f64; 4]; 4] = [
+    [0.0 / 16.0, 8.0 / 16.0, 2.0 / 16.0, 10.0 / 16.0],
+    [12.0 / 16.0, 4.0 / 16.0, 14.0 / 16.0, 6.0 / 16.0],
+    [3.0 / 16.0, 11.0 / 16.0, 1.0 / 16.0, 9.0 / 16.0],
+    [15.0 / 16.0, 7.0 / 16.0, 13.0 / 16.0, 5.0 / 16.0],
+];
+
 /// BAYER4 as numpy builds it: the 4x4 ordered-dither matrix over 16.
 pub fn bayer4() -> Array2<f64> {
-    const M: [[i64; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
-    Array2::from_shape_fn((4, 4), |(y, x)| M[y][x] as f64 / 16.0)
+    Array2::from_shape_fn((4, 4), |(y, x)| BAYER4[y][x])
 }
 
 /// Options of `steps` (Python defaults: levels 4, floor 0.06, phase (0, 0)).
@@ -100,15 +105,33 @@ impl Default for Steps {
 /// The light cut into `levels` flat steps of 1/levels, the pixel-art light; the outer step fades out by a 4x4 ordered
 /// dither, below `floor` it is 0. phase shifts the dither grid (x, y).
 pub fn steps(l: &Array2<f64>, o: Steps) -> Array2<f64> {
-    let t4 = bayer4();
+    let (h, w) = l.dim();
     let step = 1.0 / o.levels;
-    Array2::from_shape_fn(l.dim(), |(y, x)| {
+    let denom = (step - o.floor).max(1e-6);
+    if let Some(src) = l.as_slice() {
+        let mut out = Vec::with_capacity(h * w);
+        for y in 0..h {
+            let row = BAYER4[((y as i64 + o.phase.1) & 3) as usize];
+            let base = y * w;
+            for x in 0..w {
+                let v = np::clip(src[base + x], 0.0, 1.0);
+                let mut val = (v * o.levels + 1e-9).floor() * step;
+                if v >= o.floor && v < step {
+                    let t = row[((x as i64 + o.phase.0) & 3) as usize];
+                    if (v - o.floor) / denom > t {
+                        val = step;
+                    }
+                }
+                out.push(if v < o.floor { 0.0 } else { val });
+            }
+        }
+        return Array2::from_shape_vec((h, w), out).unwrap();
+    }
+    Array2::from_shape_fn((h, w), |(y, x)| {
         let v = np::clip(l[[y, x]], 0.0, 1.0);
-        let t = t4[[np::pymod_i(y as i64 + o.phase.1, 4) as usize, np::pymod_i(x as i64 + o.phase.0, 4) as usize]];
+        let t = BAYER4[((y as i64 + o.phase.1) & 3) as usize][((x as i64 + o.phase.0) & 3) as usize];
         let mut out = (v * o.levels + 1e-9).floor() * step;
-        let outer = v >= o.floor && v < step;
-        let fade = (v - o.floor) / (step - o.floor).max(1e-6);
-        if outer && fade > t {
+        if v >= o.floor && v < step && (v - o.floor) / denom > t {
             out = step;
         }
         if v < o.floor { 0.0 } else { out }
@@ -118,17 +141,32 @@ pub fn steps(l: &Array2<f64>, o: Steps) -> Array2<f64> {
 /// The summed light as a shade map in three hard bands; the outer band is a checker (phase default 0).
 pub fn bands(l: &Array2<f64>, phase: i64) -> Array2<i8> {
     let (h, w) = l.dim();
-    let (ys, xs) = np::mgrid(h, w);
-    let ck = checker(&xs, &ys, phase);
-    Array2::from_shape_fn((h, w), |i| {
-        let mut m = -1;
-        if l[i] >= CUTS[0] && ck[i] {
-            m = 0;
+    if let Some(src) = l.as_slice() {
+        let mut out = Vec::with_capacity(h * w);
+        for y in 0..h {
+            let base = y * w;
+            let yp = y as i64 + phase;
+            for x in 0..w {
+                let v = src[base + x];
+                let mut m = if v >= CUTS[0] && ((x as i64 + yp) & 1) == 0 { 0 } else { -1 };
+                if v >= CUTS[1] {
+                    m = 1;
+                }
+                if v >= CUTS[2] {
+                    m = 2;
+                }
+                out.push(m);
+            }
         }
-        if l[i] >= CUTS[1] {
+        return Array2::from_shape_vec((h, w), out).unwrap();
+    }
+    Array2::from_shape_fn((h, w), |(y, x)| {
+        let v = l[[y, x]];
+        let mut m = if v >= CUTS[0] && ((x as i64 + y as i64 + phase) & 1) == 0 { 0 } else { -1 };
+        if v >= CUTS[1] {
             m = 1;
         }
-        if l[i] >= CUTS[2] {
+        if v >= CUTS[2] {
             m = 2;
         }
         m

@@ -121,3 +121,32 @@ fn split_parts_and_bad_metadata() {
     }
     assert!(fc::meta("isometric", W as f64, H as f64, PIV, fc::Meta::default()).is_err(), "unknown view passed");
 }
+
+#[test]
+fn projectile_parts_match_the_preview_clock_and_distance() {
+    let m = json!({
+        "fps": 24,
+        "states": {"travel": [6, 15], "impact": [16, 27]},
+        "act": {"target": {"x": 80}, "hits": [{"frame": 16, "t": 0.6667}]},
+        "parts": {
+            "cast": {"anchor": "caster", "loop": false, "frames": 6, "fps": 24},
+            "travel": {"anchor": "travel", "loop": true, "speed": 192},
+            "impact": {"anchor": "target", "loop": false}
+        }
+    });
+    fc::check_projectile(&m).unwrap();
+    for (path, value, reason) in [
+        ("/parts/travel/speed", json!(-1), "speed"),
+        ("/parts/travel/speed", json!(96), "travel frames"),
+        ("/parts/impact/anchor", json!("caster"), "anchor target"),
+        ("/parts/cast/frames", json!(5), "start during"),
+        ("/states/travel/1", json!(16), "before impact"),
+        ("/act/hits/0/t", json!(0.5), "impact frame"),
+        ("/act/hits/0/frame", json!(17), "impact frame"),
+    ] {
+        let mut bad = m.clone();
+        *bad.pointer_mut(path).unwrap() = value;
+        let msg = fc::check_projectile(&bad).unwrap_err();
+        assert!(msg.contains(reason), "{path}: {msg}");
+    }
+}

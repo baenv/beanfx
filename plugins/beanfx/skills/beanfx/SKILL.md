@@ -1,7 +1,7 @@
 ---
 name: beanfx
 description: Design and draw a pixel-art effect (VFX) from a description or a reference image (/beanfx <description | image>), for any game, engine or video. Asks the open brief knobs, researches the subject, draws it once in Rust on the beanfx kit, then delivers a sprite sheet with JSON, strips, a gif and a preview page, plus suggested upgrades. Use when the owner asks for a new effect, a redraw of one, or a pixelfx effect made better.
-argument-hint: <description | image path>
+argument-hint: "[--fast] <description | image path>"
 ---
 
 # /beanfx: an effect from words or a picture
@@ -10,9 +10,38 @@ An effect is code: a small Rust program on the kit crate. The base (shapes, colo
 indices; the light (glow) is a separate additive layer. Size, palette, view, density and style come from the
 brief; no house style applies unless the owner gives one.
 
+## Game integration (both modes)
+
+When drawing for a game, check its project brief (including `GAME_BRIEF.md` in the effects project), actual
+importer and runtime before deciding the timing, pivots or rows. Treat confirmed project settings as supplied
+answers. Use the game's shared drawing helpers and phase definitions where available. Record each part's
+anchor (feet, hand, moving carrier or target), layer, density, heading rows, start event, local fps and end event.
+Derive preview frames from the gameplay clock. A fitted charge uses the catalog duration. Count any delay
+at the part's own fps. Trigger impacts on the game contact event. Leave balance and damage data unchanged.
+
+For Godot see `porting.md`. If the game uses a packed phase manifest and `v2_plan`, run `tools/check_godot.gd`
+on falling attacks after import. Compare all headings and inspect the caster-to-target handoff. Report any
+remaining drift and distinguish preview verification from a live game test.
+
+## Fast first pass (`/beanfx --fast <description>`)
+
+Use this shorter workflow only for an explicit `--fast` request.
+For this mode the steps below replace the normal question, research, drawing and delivery sequence.
+
+1. Run setup. Use the supplied requirements and project conventions. Fill open art choices with defaults and skip
+   the gate, question rounds and web research unless requested. Clarify only missing integration details that block
+   the drawing, such as which rig to attach to. Give the six-line brief before writing any draft.
+2. Prefer a matching game template when the project provides one. For a generic side-view shot use `bash <skill-dir>/setup.sh --draft <name> --projectile`. Adapt the supplied
+   `paint` function, palette and constants to the prompt. For other effects use the normal starter. Read only the
+   relevant API sections and references. Write the drawing in one pass. Keep gameplay positions and timing explicit.
+3. From the draft run `bash <skill-dir>/run.sh` once for all outputs and checks. Inspect the contact sheet and 1x
+   strip. Fix failures as in section 3. Never substitute `quick` for the final run.
+4. Deliver the paths and the game settings (pivot, coordinate origin, release, speed, hit and freeze when present).
+   For a projectile identify the three game sheets and the preview range. Skip optional takes and upgrade lists.
+
 ## The run: one pass, then suggest
 
-Every run takes these steps once, in this order:
+A standard run takes these steps once, in this order:
 
 1. **Setup**: build the binary.
 2. **Gate and questions**: ask only the knobs the prompt leaves open (section 1).
@@ -136,10 +165,13 @@ upgrades.
 main element, a look, then the other elements with targeted edits.
 
 ```
-cd drafts/<name> && cargo run --release -q -- quick        # the sheet's checks only, seconds: use it while fixing
-cargo run --release -q                                     # every output and check; exit 1 a check, 2 an error
-cargo run --release -q -- look <frames>                    # just those frames at 3x, in a second
+cd drafts/<name> && bash <skill-dir>/run.sh quick        # the sheet's checks only, seconds: use it while fixing
+bash <skill-dir>/run.sh                                   # every output and check; exit 1 a check, 2 an error
+bash <skill-dir>/run.sh look <frames>                    # just those frames at 3x, in a second
 ```
+
+Use the absolute skill directory after changing folders. `run.sh` links the library from setup when the draft
+matches it and falls back to Cargo for a different pinned kit or manifest. Plain `cargo run --release -q` still works.
 
 **Peak first.** Draw the carrier whole at its peak pose, look at it once (`look <peak>`), then draw the other
 frames. States that build up to that shape or break down from it take their points from the peak drawing with

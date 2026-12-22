@@ -414,3 +414,32 @@ fn behind_layer_ships_in_the_sheet_and_parts_are_written() {
     assert_eq!(parts["travel"]["speed"], 120, "{parts}");
     assert_eq!(parts["travel"]["json"], "halo_travel.json", "{parts}");
 }
+
+#[path = "../../tools/projectile.rs"]
+mod projectile;
+
+#[test]
+fn projectile_starter_matches_its_game_parts() {
+    let shot = projectile::Shot;
+    case(&shot, "projectile");
+    let sp = shot.spec();
+    for part in &sp.parts {
+        let [start, end] = sp.states.iter().find(|(k, _)| *k == part.key).unwrap().1;
+        for f in start..=end {
+            let local = (f - start) as usize;
+            let x = match part.key.as_str() {
+                "travel" => local as f64 * part.more["speed"].as_f64().unwrap() / sp.fps,
+                "impact" => sp.target.as_ref().unwrap()["x"].as_f64().unwrap(),
+                _ => 0.0,
+            };
+            let mut joined = Canvas::at(part.w, part.h, x, 0.0);
+            shot.draw(&mut joined, f as usize, sp.seed, Layer::Effect).unwrap();
+            let mut game = Canvas::new(part.w, part.h);
+            shot.part(&mut game, &part.key, local % part.frames, sp.seed).unwrap();
+            assert_eq!(joined.col, game.col, "{} frame {f} colour", part.key);
+            // Translating a fractional spark centre by an integer range changes its last few float bits.
+            let delta = (&joined.l - &game.l).iter().map(|x| x.abs()).fold(0.0, f64::max);
+            assert!(delta < 1e-12, "{} frame {f} light differs by {delta}", part.key);
+        }
+    }
+}

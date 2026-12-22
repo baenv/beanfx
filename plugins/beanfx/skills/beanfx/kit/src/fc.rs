@@ -128,6 +128,46 @@ pub fn part(sheet_file: &str, w: i64, h: i64, frames: i64, fps: f64, pivot: [f64
     Value::Object(m)
 }
 
+/// Check the three game sheets against the joined preview when the draft provides its stage ranges.
+pub fn check_projectile(m: &Value) -> Result<(), String> {
+    let parts = &m["parts"];
+    let stages = [("cast", "caster", false), ("travel", "travel", true), ("impact", "target", false)];
+    if stages.iter().any(|(key, _, _)| parts.get(*key).is_none()) {
+        return Ok(());
+    }
+    for (key, anchor, looping) in stages {
+        if parts[key]["anchor"] != anchor || parts[key]["loop"] != looping {
+            return Err(format!("part {key}: expected anchor {anchor}, loop {looping}"));
+        }
+    }
+    let speed = parts["travel"]["speed"].as_f64().filter(|s| *s > 0.0).ok_or("part travel: a travel part needs speed px/s")?;
+    let states = &m["states"];
+    let (Some(release), Some(impact)) = (states["travel"][0].as_u64(), states["impact"][0].as_u64()) else {
+        return Ok(());
+    };
+    let fps = m["fps"].as_f64().filter(|v| *v > 0.0).ok_or("projectile: expected positive fps")?;
+    let cast = &parts["cast"];
+    let duration = cast["frames"].as_f64().unwrap_or(0.0) / cast["fps"].as_f64().unwrap_or(fps);
+    if release as f64 / fps > duration + 1e-9 || release >= impact || states["travel"][1] != impact - 1 {
+        return Err("projectile: travel must start during or at the end of cast and end just before impact".into());
+    }
+    let act = &m["act"];
+    if let Some(h) = act["hits"].get(0) {
+        if h["frame"] != impact || h["t"].as_f64().is_some_and(|t| (t - impact as f64 / fps).abs() > 0.0001) {
+            return Err(format!("projectile: first hit must land at impact frame {impact}"));
+        }
+    }
+    // A per-heading hand socket changes the flight length. target.x alone is measured from the feet.
+    if let Some(range) = act["target"]["x"].as_f64().filter(|_| cast.get("spawn").is_none()) {
+        let distance = range.hypot(act["target"]["y"].as_f64().unwrap_or(0.0));
+        let travel_frames = distance / speed * fps;
+        if (travel_frames - (impact - release) as f64).abs() > 0.5 + 1e-9 {
+            return Err(format!("projectile: {distance} px at {speed} px/s needs {travel_frames:.2} travel frames, got {}", impact-release));
+        }
+    }
+    Ok(())
+}
+
 /// An error when the direction fields do not hold together (facing.check's ValueError messages).
 pub fn check(m: &Value) -> Result<(), String> {
     for k in ["view", "directions"] {
@@ -157,7 +197,7 @@ pub fn check(m: &Value) -> Result<(), String> {
             if !matches!(a, Some("caster" | "target" | "travel")) {
                 return Err(format!("part {name}: anchor caster, target or travel"));
             }
-            if a == Some("travel") && !truth(p.get("speed")) {
+            if a == Some("travel") && !p["speed"].as_f64().is_some_and(|s| s > 0.0) {
                 return Err(format!("part {name}: a travel part needs speed px/s"));
             }
             if p.get("view").is_some() {

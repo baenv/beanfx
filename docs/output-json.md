@@ -50,4 +50,10 @@ Present when the effect uses them:
 | `variants` | recoloured copies of the sheet (`knobs/palette.md`): `from` (the effect's own ramp), `light_ramp`, and `list` (`name`, `sheet`, `ramp`, `light_ramp`); each copy has its own `<name>_<variant>.json` with the same cells and act |
 | `move` | optional, an effect that moves the caster: `kind` (`teleport`), `range` px, `stand`, `walk_px`, `walk` (frames) and `portal` (`in`, `out` px); the matching `caster.chain` segment carries `walk` and `portal` |
 
+For a single projectile, load each part's `json` beside the joined JSON. Use each sheet's own frame rectangles,
+fps and pivot. The cast stays at the launch point until `states.travel[0] / fps` on the joined clock (default
+to the cast duration). Move the travel pivot from launch to target at `parts.travel.speed` sheet px/s, converting
+once to world units. Loop the travel art until arrival. Start impact frame zero at the target and apply its hit-stop
+once. The joined `act.hits[0].t` describes the preview distance. Live contact is release plus distance / velocity.
+
 [`porting.md`](../plugins/beanfx/skills/beanfx/porting.md) gives the rules an engine follows for each field.

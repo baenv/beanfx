@@ -139,6 +139,19 @@ fx = run(createFx(fromJson(sheet({}), { sheet: ["S"] })), 2);
 ctx = mockCtx(); fx.draw(ctx);
 ok(ctx.calls.length === 0, "a removed effect draws nothing");
 
+// Explicit pivots stay in world coordinates. Caster offsets are applied once at spawn.
+const ground = fromJson(sheet({}));
+ground.meta.caster = { offset: [40, -3] };
+const foot = [100, 70];
+fx = createFx(ground, { caster: foot, flip: true, scale: 2 });
+foot[0] = 200;
+ok(fx.x === 20 && fx.y === 64, "ground strike stays at the scaled, mirrored offset");
+fx = createFx(ground, { x: 15, y: 25 });
+ok(fx.x === 15 && fx.y === 25, "explicit pivot is not offset again");
+ground.meta.caster = { directions: ["east", "south"], offset: { east: [40, 0], south: [0, 40] } };
+fx = createFx(ground, { caster: [20, 10], direction: "south" });
+ok(fx.x === 20 && fx.y === 50, "ground strike uses directional offset");
+
 // pages: each frame comes from the page its entry names
 const paged = fromJson(sheet({ perPage: 4 }), { sheet: ["P0", "P1", "P2"] });
 fx = run(createFx(paged), 0.65);

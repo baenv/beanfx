@@ -54,7 +54,7 @@ owner leaves it open):
   50 to 65 percent of the one-shot, while the caster's own follow-through should hand control back fast, since a long
   recovery makes a character feel unresponsive (Cooper). Weight can skip the anticipation entirely if the
   follow-through is strong enough (Jungbluth), which is the "Instant" option.
-- Travel is set by speed, not by a guess: frames = distance / speed. A carrier reads at about 4 to 12 px per frame at
+- Travel is set by speed, not by a guess: frames = distance in px × fps / speed in px/s. A carrier reads at about 4 to 12 px per frame at
   1x; above about 16 px per frame it needs a streak behind it, or it seems to jump. Keep travel under about 0.5 s
   for a player skill so the hit still feels caused by the press.
 - Player skills stay under about 1 s from the press to the impact; enemy and boss attacks get longer wind-ups

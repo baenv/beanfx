@@ -3,6 +3,18 @@
 Versions follow `plugins/beanfx/.claude-plugin/plugin.json`. A release is a tag `v<version>` on `main`; see
 `CONTRIBUTING.md`.
 
+## 2.6.0
+
+Faster `--fast` drafts, projectile starter, Antigravity/Codex support, and allocation-free light passes (2026-12-22).
+
+- Add `/beanfx --fast`, an editable projectile starter and `run.sh` for reusing the compiled kit on new drafts.
+- Check split projectile timings and anchors. The browser runtime and Control preview now play single-hit
+  projectiles at the actual target distance. Ground strikes can use caster-relative offsets.
+- Add an optional Godot check against a host game's phase planner, packed sheets and catalog.
+- Support Antigravity and Codex via root `plugin.json`, `.agents` marketplace and `AGENTS.md`.
+- Speed up `lt::bands` (~4x) and `lt::steps` (~1.3x) by removing per-frame `mgrid`/`checker`/`bayer4` heap
+  allocations while keeping byte-identical output.
+
 ## 2.5.0
 
 Shorter runs for long, caster to target effects (2026-11-24).

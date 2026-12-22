@@ -170,6 +170,9 @@ fn check_inner(args: &[String]) -> Result<i32, String> {
             max_mb,
         },
     )?;
+    if let Err(e) = beanfx::fc::check_projectile(bfx) {
+        problems.push(e);
+    }
     if let Some(act) = bfx.get("act") {
         problems.extend(ex::check_act(act, frames.len() as i64, fps, looped)?);
     }

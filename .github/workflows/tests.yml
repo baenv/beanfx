@@ -24,7 +24,12 @@ jobs:
           BEANFX_PROJECT: ${{ runner.temp }}/beanfx_project
         run: |
           mkdir -p "$BEANFX_PROJECT"
-          bash plugins/beanfx/skills/beanfx/setup.sh --draft ci_starter
+          skill="$PWD/plugins/beanfx/skills/beanfx"
+          bash "$skill/setup.sh" --draft ci_shot --projectile
+          (cd "$BEANFX_PROJECT/drafts/ci_shot" && bash "$skill/run.sh")
+          test -x "$BEANFX_PROJECT/.beanfx/fast/ci_shot"
+          node "$skill/tests/test_projectile.mjs" "$BEANFX_PROJECT/drafts/ci_shot/out/sheets/ci_shot.json"
+          bash "$skill/setup.sh" --draft ci_starter
           cd "$BEANFX_PROJECT/drafts/ci_starter" && cargo run --release -q   # not --locked: setup.sh renames the kit package, so the copied lock gets that one entry rewritten
       - name: the browser runtime
         run: node plugins/beanfx/skills/beanfx/tests/test_runtime.mjs

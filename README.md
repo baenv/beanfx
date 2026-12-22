@@ -42,9 +42,12 @@ preview page).
 ```
 /beanfx a fire burst, 64x64, side view, one-shot, strong glow
 /beanfx path/to/reference.png make this a looping aura
+/beanfx --fast side-view firebolt, charge 6 frames, fly 80 px at 192 px/s, 24 fps
 ```
 
-The skill asks about anything the prompt leaves open, then writes the effect to `drafts/<name>/`:
+Use `--fast` for a first playable version. It picks defaults for open art choices, skips optional research and
+draws in one pass with full export checks. The standard workflow asks about open choices and researches the subject.
+Both write the effect to `drafts/<name>/` and reuse the compiled kit when possible.
 
 - `src/main.rs`: the effect as code; edit it and run `cargo run --release` again
 - `out/sheets/<name>.png` and `.json`: the sprite sheet and its JSON, the files a game loads
@@ -107,6 +110,20 @@ caster: nghich_tien_kiem_topdown with a body aura. no sound.
 import { loadFx, createFx } from "./beanfx.js";   // runtime/beanfx.js in the skill
 const fx = createFx(await loadFx("fx/fire_burst.json"), { x: 160, y: 140 });
 // each frame: fx.update(dt); fx.draw(ctx);
+```
+
+For a split projectile, copy the entire `out/sheets/` folder. Try **Control** in the preview and click
+near and far targets. The game can use those same parts and timing.
+
+```js
+import { loadProjectile, createProjectile } from "./beanfx.js";
+const bolt = await loadProjectile("fx/firebolt.json");
+const shot = createProjectile(bolt, {
+  from: [40, 90], to: [180, 90], onImpact: () => target.takeDamage(10)
+});
+// each tick, in seconds
+shot.update(dt);
+shot.draw(ctx);
 ```
 
 Phaser reads the JSON with `load.aseprite`. More:

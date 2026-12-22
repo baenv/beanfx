@@ -22,7 +22,14 @@ cargo run --release -q -- look 20 30 44         # just those frames, 3x, in a se
 cargo run --release -q -- glow                  # the three glow takes round the first hit
 ```
 
-The first build of a project takes about a minute; every later draft reuses the shared target folder.
+The first build of a project takes about a minute. Cargo shares dependency builds, then compiles each pinned
+kit separately. For a new draft run `bash <absolute-skill-dir>/run.sh` from its folder to link the library
+already built by setup. It accepts the same draft arguments (`quick`, `look 2 5`, `glow`). It uses Cargo
+when the draft manifest or kit differs. Use Cargo directly for custom toolchains or build flags.
+
+For a side-view projectile add `--projectile` to the setup command. The starter shares one drawing function
+between the joined preview and all three game parts. Edit the palette, `paint`, range and frame counts.
+Keep at least two cast and impact frames and at least one travel frame. Setup preserves existing sources.
 
 ## Shape of main.rs
 

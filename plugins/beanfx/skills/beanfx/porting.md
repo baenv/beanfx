@@ -51,6 +51,13 @@ The rest, when the JSON has it:
 
 ### Browser, no engine
 
+For a ground strike, `createFx(asset, { caster: [x, y], direction: "east" })` applies the scaled
+`caster.offset` once. With a world target, pass `{ x, y }` directly. For a single contact at arrival use
+`loadProjectile(url)` and `createProjectile(asset, { from: [x, y], to: [tx, ty], onImpact })`.
+Both sockets are sampled at spawn. `shot.stage`, `shot.release` and `shot.arrival` expose the current part
+and the release and arrival times in effect seconds. `velocity` overrides world px/s and `speed` scales
+playback. The callback receives the impact hit (or null) and the shot. Pass seconds to `update`.
+
 `runtime/beanfx.js` in this skill plays the export on a 2D canvas: one ES module, no dependencies. Copy it into the
 game next to the exported files.
 
@@ -96,6 +103,34 @@ Use `<name>_color.png` for the first sprite when the glow plays on its own sprit
 leave the glow sprite out.
 
 ### Godot 4
+
+For a game that packs phase sheets, use the packed pivot and cell together. Trimming can put the pivot
+outside the cell. Divide both by the sheet density once when drawing in world pixels. Attach the windup to
+the character, launch at its actual hand position for this heading, and place a ground hit at the chosen
+target. Keep the preview and gameplay on a shared clock. For example, a 0.6 s charge and an 82-frame
+fall at 48 fps give contact at 2.3083 s even if the preview runs at 24 fps. Round the absolute contact
+time to the nearest preview frame. A handoff delay in frames also uses the local part rate.
+
+**Optional packed-sheet check for falling attacks.** Use this when the host has `bf_<id>_<part>`
+entries under `sheets`, a catalog keyed by effect id with a `windup` phase and `charge` in seconds,
+and a trusted GDScript with the static method `v2_plan(parts, hold, field_s)`. The planner returns
+`parts` (part, start, life), `impact_t` and `beats` with times `t`. Pass absolute paths for files outside
+the Godot project. Use the same art revision as the game.
+
+```sh
+godot --headless --path "$GAME" --script "$SKILL/tools/check_godot.gd" -- \
+  "$MANIFEST" "$CATALOG" res://scripts/core/vfx_rules.gd "$DRAFT/out/sheets/$ID.json"
+```
+
+The script reads the game's plan and prints JSON per draft, including the charge, suggested windup
+frame count, stage anchors and times, and preview minus game hit time in ms. It checks the first hit
+and release within half a preview frame, compares part metadata and samples the final colour frame on
+every heading against the packed PNG, including a split ground layer. A changed visible bound calls for
+inspection since processing can also change the silhouette. This check expects single-page part sheets and
+explicit phase names. Exit 1 flags differences, exit 2 means invalid setup. Verify moving actors, overlap
+and damage in a live cast separately.
+
+**Direct sheet import.**
 
 Set Project Settings > Rendering > Textures > Default Texture Filter to Nearest (or `texture_filter` on the node).
 Build the `SpriteFrames` from the JSON once, then save it as a `.tres` or build it at load:
