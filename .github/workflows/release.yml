@@ -19,6 +19,8 @@ jobs:
       - name: the tag matches plugin.json
         run: |
           p=$(python3 -c "import json; print(json.load(open('plugins/beanfx/.claude-plugin/plugin.json'))['version'])")
+          p2=$(python3 -c "import json; print(json.load(open('plugins/beanfx/plugin.json'))['version'])")
+          [ "$p" = "$p2" ] || { echo "version mismatch: .claude-plugin/plugin.json=$p, plugin.json=$p2"; exit 1; }
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             tag="$GITHUB_REF_NAME"
             [ "${tag#v}" = "$p" ] || { echo "tag $tag but plugin.json says $p"; exit 1; }

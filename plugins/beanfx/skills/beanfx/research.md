@@ -5,7 +5,7 @@ fixed. The goal is how the subject is known and how it moves, so the shapes and 
 
 ## Tools
 
-Use `WebSearch` to find pages and `WebFetch` to read them. When the harness has neither, fetch the DuckDuckGo
+Use your web search and fetch tools (such as `WebSearch`/`WebFetch` or `search_web`). When the harness has neither, fetch the DuckDuckGo
 HTML endpoint (`https://html.duckduckgo.com/html/?q=<query>`) over HTTP. When no route works, say so in one line
 and go on from prior knowledge, labelled as such.
 

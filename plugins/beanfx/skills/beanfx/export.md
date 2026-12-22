@@ -89,7 +89,7 @@ sfx::Volley { fall_frames, weight, gain, .. Default::default() })?` from the dra
 per projectile, and drop the broad state whoosh; one sound per wave reads as a few blows, not a rain. The first pass writes one sound, the recommended voice. Sound is
 judged by ear, so sound takes are the first suggested upgrade: when the owner picks it, write two or three into `out/sound_takes/`
 (`sfx::save(path, &sfx::track(&meta, seed, voice, element, layers, sounds)?.0)`, each a different balance or voice, the one
-delivered among them) and ask which with one AskUserQuestion, naming each file. Before handing
+delivered among them) and ask which with one question (using your question tool or plain text), naming each file. Before handing
 them over, rule out the two known misses: a bell (most of the energy above 500 Hz in a few long tones) and a drum
 (a pitched low thud, most of the energy under 300 Hz). After a second miss, offer CC0 recordings in `sounds/`. Add `sfx::check(out, &meta)` to the checks; the
 preview page plays the track with the effect, and the report says the sound is synthesised and lists its files.

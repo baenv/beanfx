@@ -139,13 +139,13 @@ clouds like cotton balls, then one lit deck as in "Parts that read".
 **Takes only on request.** When the owner did not pick the shape, draw the strongest reading from the research
 and name the other readings (a coiled dragon, a dragon in a dive, a dragon head alone) in the suggested upgrades.
 When the owner asks for options, draw 2 to 3 genuinely different takes of the peak frame only, put them side by
-side at 4x on the dark ground in `out/takes.png`, show it, and ask which one with AskUserQuestion before drawing
+side at 4x on the dark ground in `out/takes.png`, show it, and ask which one (using your question tool or plain text) before drawing
 any other frame. Write the board with `pfx::takes(out.join("takes.png"), &[(label, vec![peak]), ..], Default::default())?`. Delete the code
 of the takes not kept.
 
 **Glow takes only on request** (an upgrade after delivery). `cargo run --release -q -- glow` on the runner
 renders the frames round the first hit at three gains (0.6, 1.0, 1.3: subtle, medium, strong) and writes
-`out/glow_takes.png` and a gif that plays the three in step. Show both, then ask one AskUserQuestion: "How strong
+`out/glow_takes.png` and a gif that plays the three in step. Show both, then ask one question (using your question tool or plain text): "How strong
 is the glow?", options "Medium (Recommended)", "Strong", "Subtle", each with its line from `knobs/glow.md` and the
 take number it matches; say the light still ships as its own sheet with `light_gain`, so the game can tune it
 later. Keep the picked level in `Spec.glow` and rerun.

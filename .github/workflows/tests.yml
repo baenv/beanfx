@@ -28,6 +28,21 @@ jobs:
           cd "$BEANFX_PROJECT/drafts/ci_starter" && cargo run --release -q   # not --locked: setup.sh renames the kit package, so the copied lock gets that one entry rewritten
       - name: the browser runtime
         run: node plugins/beanfx/skills/beanfx/tests/test_runtime.mjs
+      - name: plugin and marketplace manifests are valid and versions match
+        run: |
+          python3 - <<'PY'
+          import json
+          for p in [
+              "plugins/beanfx/plugin.json",
+              "plugins/beanfx/.claude-plugin/plugin.json",
+              ".agents/plugins/marketplace.json",
+              ".claude-plugin/marketplace.json",
+          ]:
+              json.load(open(p))
+          v1 = json.load(open("plugins/beanfx/plugin.json"))["version"]
+          v2 = json.load(open("plugins/beanfx/.claude-plugin/plugin.json"))["version"]
+          assert v1 == v2, f"version mismatch: plugin.json={v1}, .claude-plugin/plugin.json={v2}"
+          PY
       - name: the demo page's runtime is the skill's runtime
         run: cmp plugins/beanfx/skills/beanfx/runtime/beanfx.js docs/beanfx.js
       - name: media budget (docs/ at most 8 MB, one file at most 5 MB)

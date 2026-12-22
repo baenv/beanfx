@@ -28,9 +28,9 @@ rounds, benchmark passes, shape takes, glow takes or polish against the craft ga
 minutes. What would make the effect better goes into the suggested upgrades, and one is applied only when the
 owner picks it (section 5).
 
-## Files in this skill (`${CLAUDE_SKILL_DIR}`)
+## Files in this skill
 
-Read a file when its row applies, not before.
+Files below live in this skill's directory (the folder containing this `SKILL.md`; `${CLAUDE_SKILL_DIR}` in Claude Code). Read a file when its row applies, not before.
 
 | file | read when |
 |---|---|
@@ -48,9 +48,10 @@ Read a file when its row applies, not before.
 ## Setup (first, every run)
 
 ```
-bash ${CLAUDE_SKILL_DIR}/setup.sh                  # builds the beanfx binary (cargo) into .beanfx/bin/beanfx
-bash ${CLAUDE_SKILL_DIR}/setup.sh --draft <name>   # after the brief: drafts/<name>/ with its own kit/
-bash ${CLAUDE_SKILL_DIR}/setup.sh --pixelfx        # only for reuse or the benchmark: node 18+ and pixelfx
+# <skill-dir> is the folder containing this SKILL.md (${CLAUDE_SKILL_DIR} in Claude Code)
+bash <skill-dir>/setup.sh                  # builds the beanfx binary (cargo) into .beanfx/bin/beanfx
+bash <skill-dir>/setup.sh --draft <name>   # after the brief: drafts/<name>/ with its own kit/
+bash <skill-dir>/setup.sh --pixelfx        # only for reuse or the benchmark: node 18+ and pixelfx
 ```
 
 Everything lands in the project (its git root, else the current folder; `BEANFX_PROJECT` overrides it). The first
@@ -89,7 +90,7 @@ PROMPT
 
 **Ask, one question per knob.** For each knob in `ask`, read its file and build the question from its "Ask" part:
 2 to 4 concrete values, the recommended one first and marked "(Recommended)", each saying what it does to the
-result. Send them with AskUserQuestion, at most 4 per call, in the gate's order; a later call waits for the
+result. Send them with your question tool (`AskUserQuestion`, `ask_question`, or `request_user_input`), at most 4 per call, in the gate's order (or ask in plain text when the harness has no question tool); a later call waits for the
 answers when its options depend on them (a top-down view changes which shapes read). `states` may take more than
 one question. `glow` is asked like any other knob, with its ASCII preview; medium when the owner leaves it open.
 Before the `palette` question, run `<project>/.beanfx/bin/beanfx palette`: the recommended ramp comes from the
@@ -131,8 +132,8 @@ upgrades.
 
 **Write the draft on the runner.** `drafts/<name>/src/main.rs` holds a `Spec` (the brief as data) and
 `Effect::draw` (one frame on a `Canvas`); `dr::main` writes every output and runs every check. Read
-`kit/DRAFTS.md` and `kit/API.md` first. Write the file in pieces, never as one large Write: the spec and the
-main element, a look, then the other elements with Edit.
+`kit/DRAFTS.md` and `kit/API.md` first. Write the file in pieces, never as one large write: the spec and the
+main element, a look, then the other elements with targeted edits.
 
 ```
 cd drafts/<name> && cargo run --release -q -- quick        # the sheet's checks only, seconds: use it while fixing

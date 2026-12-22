@@ -1,0 +1,22 @@
+{
+  "name": "beanfx",
+  "interface": {
+    "displayName": "beanfx"
+  },
+  "owner": {
+    "name": "bien"
+  },
+  "plugins": [
+    {
+      "name": "beanfx",
+      "source": {
+        "source": "local",
+        "path": "./plugins/beanfx"
+      },
+      "policy": {
+        "installation": "AVAILABLE"
+      },
+      "category": "Design"
+    }
+  ]
+}

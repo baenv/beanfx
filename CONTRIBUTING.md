@@ -33,6 +33,7 @@ bash plugins/beanfx/skills/beanfx/setup.sh --draft <name> --refresh-kit   # then
 (cd plugins/beanfx/skills/beanfx/kit && cargo test --locked)   # the crate's unit and integration tests
 node plugins/beanfx/skills/beanfx/tests/test_runtime.mjs       # the browser runtime
 claude plugin validate plugins/beanfx && claude plugin validate .
+agy plugin validate --strict plugins/beanfx
 # the skill end to end (spends tokens). The eval refuses a plugin folder that holds hard links, and cargo's
 # kit/target has them, so run it on a copy. Each run gets a fresh home folder and cannot read ~/.rustup, so the
 # draw cases (tag draw) pass only where cargo runs without a per-user toolchain (a system install); the
@@ -68,7 +69,7 @@ add one only when a page links it, and remove one that nothing links any more. C
 ## Releases
 
 1. Move the "Unreleased" notes in `CHANGELOG.md` under a new `## <version>` heading.
-2. Set the same version in `plugins/beanfx/.claude-plugin/plugin.json`.
+2. Set the same version in `plugins/beanfx/plugin.json` and `plugins/beanfx/.claude-plugin/plugin.json`.
 3. Merge to `main`, then `git tag v<version> && git push origin v<version>`. The release workflow checks the tag
    against `plugin.json` and publishes a GitHub release with that section of the changelog.
    Where tags cannot be pushed, run the release workflow by hand on `main` (Actions, release, Run workflow): it

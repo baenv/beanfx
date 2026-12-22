@@ -1,12 +1,12 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to coding agents (Claude Code, Antigravity, Codex; `AGENTS.md` symlinks here) when working with code in this repository.
 
 ## What this repo is
 
 A sandbox for pixel-art project skills (any style, size and palette, no house rules). The
-shipped skill is `/beanfx` effects, packaged as a Claude Code plugin (`plugins/beanfx/skills/beanfx/SKILL.md`;
-this repo is its marketplace, `.claude-plugin/marketplace.json`). Work here means running the skill and
+shipped skill is `/beanfx` effects, packaged as a plugin for Claude Code, Antigravity and Codex (`plugins/beanfx/skills/beanfx/SKILL.md`;
+this repo is its marketplace in `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`). Work here means running the skill and
 judging what it makes, or editing its `SKILL.md` or its kit. The plugin is standalone: it needs Rust (cargo builds
 the kit and the `beanfx` binary) and, for reuse and the benchmark only, node with a pixelfx clone.
 
@@ -17,8 +17,8 @@ skills, kits and drafts stay local and are gitignored until they are ready.
 
 S = `plugins/beanfx/skills/beanfx`.
 
-- `plugins/beanfx/`: the plugin (`.claude-plugin/plugin.json`, `skills/beanfx/`). `.claude/skills/beanfx` is a
-  symlink to the skill folder so /beanfx runs here without an install.
+- `plugins/beanfx/`: the plugin (`plugin.json` for Antigravity and Codex, `.claude-plugin/plugin.json` for Claude Code, `skills/beanfx/`). `.claude/skills/beanfx` and `.agents/skills/beanfx` are
+  symlinks to the skill folder so `/beanfx` runs here without an install.
 - `S/SKILL.md` (the short core: the run in order, the brief, drawing once, delivery; about 200 lines), its reference
   files read only when a run needs them: `S/craft.md` (gates, derived states, fixes, takes), `S/light.md`, `S/caster.md`,
   `S/export.md`, `S/pixelfx.md` (reuse and the benchmark). `plugins/beanfx/evals/`: eval cases for `claude plugin eval`.
@@ -94,7 +94,7 @@ node plugins/beanfx/skills/beanfx/tools/layers.mjs <id> --out <draft>/src --pixe
   knob is one AskUserQuestion question, and no draft file is written before the brief is in the reply.
 - Tests: `cd S/kit && cargo test --locked` (unit and integration tests of the crate, including the gate, the
   export, the facing fields and the preview page check), and `node S/tests/test_runtime.mjs` (the browser
-  runtime). Plugin check: `claude plugin validate plugins/beanfx` and `claude plugin validate .`.
+  runtime). Plugin checks: `claude plugin validate plugins/beanfx`, `claude plugin validate .`, and `agy plugin validate --strict plugins/beanfx`.
 - Glow levels are subtle, medium and strong. Clarity is clear (default), balanced or hazy: how far light and
   translucent colour spread.
 - All text in this repo is English: docs, skill, comments, printed output and JSON values. Effect ids and file

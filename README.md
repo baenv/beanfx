@@ -1,6 +1,6 @@
 <h1><img src="docs/media/logo.png" width="294" alt="beanfx"></h1>
 
-Pixel-art effects drawn as code. Describe an effect, and the `/beanfx` skill for Claude Code draws it in Rust
+Pixel-art effects drawn as code. Describe an effect, and the `/beanfx` skill for Claude Code, Antigravity and Codex draws it in Rust
 and exports a sprite sheet with JSON that any engine plays.
 
 <p>
@@ -13,9 +13,24 @@ and exports a sprite sheet with JSON that any engine plays.
 
 ## Install
 
+**Claude Code**
+
 ```
 /plugin marketplace add baenv/beanfx
 /plugin install beanfx@beanfx
+```
+
+**Antigravity**
+
+```
+agy plugin install https://github.com/baenv/beanfx/tree/main/plugins/beanfx
+```
+
+**Codex**
+
+```
+codex plugin marketplace add baenv/beanfx
+codex plugin add beanfx@beanfx
 ```
 
 Needs Rust (cargo, from https://rustup.rs). The first run builds the `beanfx` binary into `.beanfx/bin/` in your
