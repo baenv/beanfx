@@ -7,7 +7,7 @@ argument-hint: "[--fast] <description | image path>"
 # /beanfx: an effect from words or a picture
 
 An effect is code: a small Rust program on the kit crate. The base (shapes, colour) is shade maps of palette
-indices; the light (glow) is a separate additive layer. Size, palette, view, density and style come from the
+indices; the light (glow) is steps of the ramp (indexed style) or a separate additive layer. Size, palette, view, density and style come from the
 brief; no house style applies unless the owner gives one.
 
 ## Game integration (both modes)
@@ -79,7 +79,8 @@ Files below live in this skill's directory (the folder containing this `SKILL.md
 ```
 # <skill-dir> is the folder containing this SKILL.md (${CLAUDE_SKILL_DIR} in Claude Code)
 bash <skill-dir>/setup.sh                  # builds the beanfx binary (cargo) into .beanfx/bin/beanfx
-bash <skill-dir>/setup.sh --draft <name>   # after the brief: drafts/<name>/ with its own kit/
+bash <skill-dir>/setup.sh --draft <name> --indexed   # after the brief: drafts/<name>/ with its own kit/, indexed style
+bash <skill-dir>/setup.sh --draft <name>   # the same for the soft, hard retro and painterly styles (knobs/style.md)
 bash <skill-dir>/setup.sh --pixelfx        # only for reuse or the benchmark: node 18+ and pixelfx
 ```
 
@@ -197,7 +198,7 @@ frames. States that build up to that shape or break down from it take their poin
 **Light only what emits** (`light.md` has the values): hot cores, eyes, bolt heads, blade edges, the landing
 flash, sparks and embers. Each gets a tight core and a pool; dark space between the lit parts is what makes the
 light read. Soft and painterly styles keep the light smooth; hard retro steps it (`lt::steps`) and starts at
-about half the gains. Sparks and hits are light that lives 3 to 8 frames (`flash_at`). Set `Spec.glow` and the
+about half the gains; indexed has no light layer (`light.md`). Sparks and hits are light that lives 3 to 8 frames (`flash_at`). Set `Spec.glow` and the
 clarity from the brief; balanced and hazy also get the scene pool of the clarity table in `light.md` on the
 first pass, so the cover lands in its row.
 

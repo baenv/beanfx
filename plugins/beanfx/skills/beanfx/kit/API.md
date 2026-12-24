@@ -27,6 +27,8 @@ the unit and integration tests. Writing a draft: DRAFTS.md.
 | `rf` | an object traced from a reference image (`rf::trace`, `rf::paint`) |
 | `dv` | points taken from a finished drawing (outline, simplify, spine, scatter, local, world) |
 | `hp` | the host project's palette (`beanfx palette [dir]`, `hp::scan`): palette files, Aseprite palettes, PNG colours, ramps by family |
+| `ix` | the indexed canvas: a pixel holds a tone's number, light lifts it up its ramp; at most 15 tones and 3 colours of halo |
+| `knob` | `knobs!`: an effect's settings declared once, read from the command line |
 | `dr` | the draft runner: `Spec`, `Effect`, `Canvas`, `dr::main` (previews, sheet, JSON, page, checks, `look`, `glow`, `bench`) |
 
 A draft on the runner starts with `use beanfx::dr::{self, Canvas, Effect, Layer, Spec};`; the lower modules are for
@@ -56,7 +58,7 @@ Read these before opening the kit source. `P = [f64; 2]` world px (y down), `Rgb
   stack AuraBack, Behind, Caster, AuraFront, Effect over the dummy: draw what sits behind the character (a ring at the
   back, a halo, the far side of a swirl) in `Behind`, so the preview matches the game, and mark that part's `layer`
   behind. A `match` on `layer` needs a `Behind` arm or `_ => {}`. Aura parts are cut round `caster_foot` with `Canvas::at`, so draw in world px.
-- `Spec::new(name, w, h, n, fps)`; fields and defaults: `pivot` [w/2, h/2], `seed` 7, `looped` false, `hold` false,
+- `Spec::new(name, w, h, n, fps)`; fields and defaults: `indexed` false (see ix), `pivot` [w/2, h/2], `seed` 7, `looped` false, `hold` false,
   `view` "side", `dirs: fc::Meta` (`facing` "east" or "west" for one row), `glow` "medium", `clarity` "clear", `light_ramp: Vec<String>` (dark to white),
   `steps: Option<lt::Steps>` (hard retro light, `Some(lt::Steps::default())`; also caps colours at 48 a frame, so take
   every colour from a ramp tone at a few fixed alphas, never a per-pixel blend), `edge_fade` 0.0 px, `hits: Vec<Value>`
@@ -108,6 +110,46 @@ Layer::AuraBack | Layer::AuraFront => {
   (sheet, colour, light, JSON) and `<name>_<variant>_1x.png` by `pfx::recolour` (a gradient map: tones map exactly,
   blends to the same blend, colour over `RECOLOUR_REACH` 40 from the ramp, such as grey smoke, stays); the JSON's
   `variants` lists them. A variant whose ramp misses over half the colour prints a note (fine for a smoky effect).
+
+### ix, knob (an indexed effect)
+
+`setup.sh --draft <name> --indexed` writes a starter that uses all of this. In the draft: `use beanfx::ix::{self, *};`
+and `use beanfx::knobs;`.
+
+- `sp.indexed = true` and draw each layer through `cv.indexed(&ramp, |cv| { ..; Lamp { gain, grain, burst } })`; `cv`
+  inside is an `ix::Canvas` in world px. The sheet is one PNG with a palette, with no `_light` or `_color` sheet; a frame
+  over 18 colours or a drawing cut at the edge fails the check. `cv.glow*` and `Spec.steps` have no place here: light
+  comes from `shine`. The glow takes, aura, parts, caster and dummy work as for any effect.
+- `Ramp::new(&[0xRRGGBB, ..], [rim, middle, core], lift)`: up to 15 tones numbered from 1 (0 is `NONE`), three colours of
+  light on empty ground (bright ones: they are laid over the ground, not added to it, so a dark one soils a light ground), and `lift[tone]`, the tone it becomes one step of light later. A tone that lifts to itself
+  (the ink of outlines) stays as it is. `ramp.hexes()` goes into `Spec.ramp`; a `Variant` then lists as many hexes.
+- `Canvas`: `put(x, y, tone)`, `get(x, y)`, `line(a, b, tone)`, `dot(c, r, tone)`,
+  `leaf(stalk, angle, len, wide, Leaf { lit, shade, rim })`, `outline(ink, above)` (call it after the solid shapes and
+  before the lights; tones from `above` up take no outline), `shine(c, rx, ry, power)`. `cv.keep` below 1 thins what follows
+  through a dither, which is how a shape fades here. Points are `pt(x, y)`.
+- Fire and smoke: a list of `Puff { at, r, life }` drawn as one mass. `cv.fire(&puffs, &fume, &tones)` paints heat in flat
+  bands, the coolest tone first; `cv.smoke(&puffs, &fume, &tones)` paints round billows lit from the upper left, the darkest
+  tone first. `life` runs to 0: a fire cools and shrinks (above 1 its core is white), smoke is eaten by holes, with no dither.
+  `Fume { lump, drift, rough, seed }`: the size of the ragged lumps in px, how far they have travelled (up for a fire that
+  burns, back along a flight), how deep they cut (0.6 to 0.8). A drift of 8 lumps closes a loop. Draw smoke, sparks, then
+  fire. Give smoke tones a `lift` to warm ones and `shine` from the blast lights it. `noise(x, y, seed)` is the grain.
+- `cv.streak(&Streak { tail, head, heat }, &tones)`: a line in the tone of its heat, its tail one tone cooler.
+  `cv.chunk(&Chunk { at, r, turn, seed }, [dark, mid, lit])`: a stone with five flat faces, lit from the upper left.
+- What a blow throws (`beanfx::bl`), at an `age` from 0 to 1 (`span(t, hit, hit + 16.0)`), as lists to paint in tones of your
+  own: `Blast { at, floor, size, seed }` with `.fire(age)`, `.smoke(age)` (puffs) and `.streaks(age)` (rays, embers), 60 px
+  wide at `size` 1; `Dust { at, flat, reach, r, n, seed }.puffs(age)` along the floor (paint with `smoke`);
+  `Debris { at, flat, reach, up, r, n, seed }.chunks(age)`, stones that bounce, rest and crumble. `flat` is 0 for a side
+  view and about 0.45 for a tilted floor. `hop(u)` is the bounce alone. The list of puffs can be split, for example by side,
+  and each part painted as another element.
+- `Lamp { gain: 1.0, grain: 0.5, burst: 0 }`: `grain` 0 gives clean bands of light, 1 full dither; `burst: 1` lifts the whole
+  frame one step, for the frame a blow lands.
+- Curves and chance: `span`, `unit`, `lerp`, `ease_in`, `ease_out`, `ease_both`, `overshoot`, `swell(x, rise, fall)`,
+  `Bend { a, b, c }` (`at`, `heading`, `reach`), `toward(a, b)`, `sin`, `cos`, `sin_cos`, `exp`, `chance(seed, a, b)` (0..1),
+  `between(seed, a, b, lo, hi)`. They give the same bits on every machine, wasm included.
+- `knobs! { Name { field: type = start, "Label", "Group", lo..hi e-digits, "unit", "[]"; } }`: `0..200 e-2` runs 0 to 2 in
+  hundredths. Gives the struct, `Default`, `KNOBS`, `JSON` (for a panel), `read(row)` (held in range), `row()` and
+  `from_args`. `dr::main_knobs(Name::from_args(std::env::args().skip(1)), env!("CARGO_MANIFEST_DIR"))` makes every knob a
+  `name=value` argument: `cargo run --release -q -- reach=25 look 5`.
 
 ### mo
 

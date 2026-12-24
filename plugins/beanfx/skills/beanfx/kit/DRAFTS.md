@@ -44,6 +44,10 @@ parts and page and runs every check, so a new draft is about 150 to 350 lines.
    Split `draw` into one function per element (core, rocks, ring, sparks) when it passes about 60 lines.
 4. `fn main() -> ExitCode { dr::main(&Fx, env!("CARGO_MANIFEST_DIR")) }`.
 
+For the indexed look, the default (`knobs/style.md`), add `--indexed` to the setup command. The starter shows the ramp, the knobs,
+the light and the fade; API.md, ix, lists the calls. An older draft does not switch by a flag: its colours and glows are
+drawn again as tones and `shine`.
+
 Write main.rs in pieces: the spec and one element first, run `look`, then add elements with Edit. A shape the
 canvas does not draw comes from `fk` as a shade map and goes in with `cv.paint`. A draft that needs a step the
 runner does not take (heading rows, a custom sheet) writes its own `run()` on `ex`, `fc` and `pfx` as before; the

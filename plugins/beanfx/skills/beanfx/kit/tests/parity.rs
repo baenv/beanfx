@@ -152,6 +152,7 @@ fn parity_with_legacy_kit() {
             hold: w.get("hold").and_then(Value::as_bool).unwrap_or(false),
             max_edge: w["max_edge"].as_i64(),
             vram_note: None,
+            palette: false,
         };
         let pivot = [w["pivot"][0].as_f64().unwrap(), w["pivot"][1].as_f64().unwrap()];
         let got = ex::write(&out, "fx", frames.u8(), w["fps"].as_f64().unwrap(), pivot, w["loop"].as_bool().unwrap(), o);

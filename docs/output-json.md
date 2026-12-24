@@ -40,7 +40,7 @@ Present when the effect uses them:
 
 | field | meaning |
 |---|---|
-| `color`, `light`, `blend_light`, `light_gain` | the colour sheet and the light sheet to add over it on the same frame |
+| `color`, `light`, `blend_light`, `light_gain` | the colour sheet and the light sheet to add over it on the same frame; an effect in the indexed style has only `sheet` |
 | `states` | named frame ranges `[from, to]`, also in `meta.frameTags` |
 | `view`, `directions`, `facing`, `mirror`, `mirror_pivot` | the direction: one row drawn facing east and flipped for west, or 8 or 16 heading rows (`row_of` gives the row for an angle) |
 | `act` | timing round the effect: `windup`, `hits` (contact frame, freeze, shake, push, react), `poses`, `target` |

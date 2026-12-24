@@ -18,7 +18,7 @@ mod page;
 
 pub use page::{page, skill_dir, Page};
 
-use crate::py;
+use crate::{img, py};
 use crate::stack::{block_light, block_u8, unblock, Array, Light, Stack};
 use ndarray::Array3;
 use serde_json::{json, Map, Value};
@@ -215,6 +215,8 @@ pub struct Write<'a> {
     pub max_edge: Option<i64>,
     /// VRAM_NOTE when None.
     pub vram_note: Option<f64>,
+    /// Write <name>.png with a palette when it holds at most 256 colours. The light and colour sheets stay as they are.
+    pub palette: bool,
 }
 
 /// Writes <name>.png, <name>_light.png and <name>_color.png when given (same grid), and <name>.json (pages
@@ -559,15 +561,6 @@ fn sheet(frames: &[&[u8]], cols: usize, w: usize, h: usize, src_c: usize, ch: us
     (cols * w, rows * h, img)
 }
 
-fn save_png(path: &Path, w: usize, h: usize, rgba: bool, data: &[u8]) -> Result<(), String> {
-    let f = fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut enc = png::Encoder::new(std::io::BufWriter::new(f), w as u32, h as u32);
-    enc.set_color(if rgba { png::ColorType::Rgba } else { png::ColorType::Rgb });
-    enc.set_depth(png::BitDepth::Eight);
-    let mut wr = enc.write_header().map_err(|e| e.to_string())?;
-    wr.write_image_data(data).map_err(|e| e.to_string())
-}
-
 /// The light as u8 frames: u8 stays, floats become clip(0, 1) * 255 rounded half to even.
 fn light_u8(a: &Array) -> Vec<u8> {
     if a.is_u8() {
@@ -720,16 +713,19 @@ fn write_inner(out: &Path, name: &str, fa: Array, fps: f64, pivot: [f64; 2], loo
         let mut files = Map::new();
         files.insert("image".into(), json!(format!("{stem}.png")));
         let (sw, sh, img) = sheet(&flat[lo..hi], cols as usize, w, h, fr.c, 4);
-        save_png(&out.join(format!("{stem}.png")), sw, sh, true, &img)?;
+        let file = out.join(format!("{stem}.png"));
+        if !(o.palette && img::save_palette(&file, sw, sh, &img)?) {
+            img::save(&file, sw, sh, png::ColorType::Rgba, &img)?;
+        }
         if let Some(l) = &lflat {
             files.insert("light".into(), json!(format!("{stem}_light.png")));
             let (sw, sh, img) = sheet(&l[lo..hi], cols as usize, w, h, lc, 3);
-            save_png(&out.join(format!("{stem}_light.png")), sw, sh, false, &img)?;
+            img::save(&out.join(format!("{stem}_light.png")), sw, sh, png::ColorType::Rgb, &img)?;
         }
         if let Some(c) = &cflat {
             files.insert("color".into(), json!(format!("{stem}_color.png")));
             let (sw, sh, img) = sheet(&c[lo..hi], cols as usize, w, h, cc, 4);
-            save_png(&out.join(format!("{stem}_color.png")), sw, sh, true, &img)?;
+            img::save(&out.join(format!("{stem}_color.png")), sw, sh, png::ColorType::Rgba, &img)?;
         }
         let size = json!({"w": cols * w as i64, "h": (((hi - lo) as i64 + cols - 1) / cols) * h as i64});
         let mut local = vec![];

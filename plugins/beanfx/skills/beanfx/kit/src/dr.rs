@@ -3,7 +3,7 @@
 //! `bench <id>`).
 
 use crate::serde_json::{json, Map, Value};
-use crate::{cs, ex, fc, img, lt, np, pfx, tg};
+use crate::{cs, ex, fc, img, ix, lt, np, pfx, tg, Light, Stack};
 use ndarray::{s, Array1, Array2, Array3};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -82,6 +82,10 @@ pub struct Canvas {
     pub oy: f64,
     pub col: Array3<f64>,
     pub l: Array2<f64>,
+    /// Scales the light of `indexed` drawings (the runner's `glow` takes).
+    pub gain: f64,
+    /// Pixels `indexed` drawings lost at the edge of the cell.
+    pub lost: u32,
 }
 
 impl Canvas {
@@ -91,7 +95,7 @@ impl Canvas {
 
     /// A window of w x h px whose top left is world (ox, oy).
     pub fn at(w: usize, h: usize, ox: f64, oy: f64) -> Canvas {
-        Canvas { w, h, ox, oy, col: Array3::zeros((h, w, 4)), l: Array2::zeros((h, w)) }
+        Canvas { w, h, ox, oy, col: Array3::zeros((h, w, 4)), l: Array2::zeros((h, w)), gain: 1.0, lost: 0 }
     }
 
     /// Pixel index ranges (rows, columns) covering world x0..x1, y0..y1.
@@ -226,6 +230,43 @@ impl Canvas {
                     let c = [im[[y, x, 0]] as f64 / 255.0, im[[y, x, 1]] as f64 / 255.0, im[[y, x, 2]] as f64 / 255.0];
                     self.px(y, x, c, a);
                 }
+            }
+        }
+    }
+
+    /// Draws on an indexed canvas over the same window (`ix`, for a `Spec.indexed` effect) and lays its pixels over this
+    /// one; `draw` returns how the cell is lit. Light on empty ground stays off the ramp's own pixels, so `Behind` and
+    /// `Effect` on one sheet mix no colour the ramp lacks.
+    pub fn indexed(&mut self, ramp: &ix::Ramp, draw: impl FnOnce(&mut ix::Canvas) -> ix::Lamp) {
+        let n = self.w * self.h;
+        let (mut tone, mut light, mut out) = (vec![ix::NONE; n], vec![0.0; n], vec![0; n]);
+        let mut cv = ix::Canvas::at(self.w as i64, self.h as i64, self.ox.floor() as i64, self.oy.floor() as i64, &mut tone, &mut light);
+        let lamp = draw(&mut cv);
+        self.lost += cv.lost;
+        ramp.resolve(&cv, ix::Lamp { gain: lamp.gain * self.gain, ..lamp }, &mut out);
+        let m = ix::MARGIN as usize;
+        for (i, &c) in out.iter().enumerate() {
+            let [cr, cg, cb, a] = c.to_le_bytes();
+            if a == 0 {
+                continue;
+            }
+            let (y, x) = (i / self.w, i % self.w);
+            let rgba = [cr, cg, cb, a].map(|v| v as f64 / 255.0);
+            let under = u32::from_le_bytes(std::array::from_fn(|k| np::round(self.col[[y, x, k]] * 255.0) as u8));
+            if let Some(step) = ramp.halo.iter().position(|&h| h == c).filter(|_| a < 255) {
+                // light that reaches the margin was cut there
+                self.lost += (x == m || y == m || x + m + 1 == self.w || y + m + 1 == self.h) as u32;
+                let lit = ramp.halo.iter().position(|&h| h == under && h != 0);
+                if ramp.color.contains(&under) && under != 0 || lit.is_some_and(|l| l >= step) {
+                    continue;
+                }
+                if under != 0 && lit.is_none() {
+                    self.px(y, x, [rgba[0], rgba[1], rgba[2]], rgba[3]);
+                    continue;
+                }
+            }
+            for (k, v) in rgba.into_iter().enumerate() {
+                self.col[[y, x, k]] = v;
             }
         }
     }
@@ -425,6 +466,9 @@ pub struct Spec {
     pub light_ramp: Vec<String>,
     /// Stepped light for hard retro (lt::steps after the measure); also sets the 48-colour check.
     pub steps: Option<lt::Steps>,
+    /// The effect draws through `Canvas::indexed`: few colours, light as steps of the ramp. One sheet with a palette, no
+    /// light or colour sheet, and the checks hold every frame to the ramp's colours.
+    pub indexed: bool,
     /// Fade the light to 0 over this many px at the cell edge (0 = off).
     pub edge_fade: f64,
     pub hits: Vec<Value>,
@@ -460,7 +504,7 @@ impl Spec {
             name: name.into(), w, h, n, fps, pivot: [w as f64 / 2.0, h as f64 / 2.0], seed: 7, looped: false, hold: false,
             view: "side".into(), dirs: fc::Meta::default(), glow: "medium".into(), clarity: "clear".into(),
             light_ramp: vec!["#40306a".into(), "#c0a0ff".into(), "#f0e8ff".into(), "#ffffff".into()],
-            steps: None, edge_fade: 0.0, hits: vec![], states: vec![], poses: vec![], windup: 0.0, target: None,
+            steps: None, indexed: false, edge_fade: 0.0, hits: vec![], states: vec![], poses: vec![], windup: 0.0, target: None,
             dummy: None, caster_foot: None, aura: None, parts: vec![], extra: Map::new(), trim: Some(ex::TRIM), pick: vec![], takes: vec![],
             ramp: vec![], variants: vec![],
         }
@@ -485,8 +529,17 @@ pub trait Effect {
 /// `fn main() -> ExitCode { dr::main(&Fx, env!("CARGO_MANIFEST_DIR")) }`: exit 0 clean, 1 on a failed check, 2 on
 /// an error.
 pub fn main(fx: &(dyn Effect + Sync), draft_dir: &str) -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(fx, Path::new(draft_dir), &args) {
+    exit(run(fx, Path::new(draft_dir), &std::env::args().skip(1).collect::<Vec<_>>()))
+}
+
+/// `main` for an effect whose settings are `knobs!`: every knob is a `name=value` argument, the rest are the runner's.
+/// `dr::main_knobs(Fx::from_args(std::env::args().skip(1)), env!("CARGO_MANIFEST_DIR"))`
+pub fn main_knobs<E: Effect + Sync>(read: Result<(E, Vec<String>), String>, draft_dir: &str) -> ExitCode {
+    exit(read.and_then(|(fx, args)| run(&fx, Path::new(draft_dir), &args)))
+}
+
+fn exit(done: Result<u8, String>) -> ExitCode {
+    match done {
         Ok(code) => ExitCode::from(code),
         Err(e) => {
             eprintln!("error: {e}");
@@ -500,7 +553,12 @@ struct Ctx<'a> {
     sp: Spec,
 }
 
+/// The most colours a frame of an indexed effect holds: every tone and every step of light on empty ground.
+const INDEXED_COLOURS: usize = ix::TONES - 1 + ix::STEPS - 1;
+
 struct Frame {
+    /// Pixels lost at the edge of the cell (indexed drawings only).
+    lost: u32,
     fin: Array3<u8>,
     col: Array3<u8>,
     light: Array3<f64>,
@@ -508,18 +566,47 @@ struct Frame {
 }
 
 impl Ctx<'_> {
-    fn layer(&self, mut cv: Canvas, f: usize, seed: u64, layer: Layer) -> Result<Cel, String> {
+    /// One layer on `cv`, and the pixels it lost at the edge.
+    fn layer(&self, mut cv: Canvas, f: usize, seed: u64, layer: Layer) -> Result<(Cel, u32), String> {
         self.fx.draw(&mut cv, f, seed, layer).map_err(|e| format!("frame {f} {layer:?}: {e}"))?;
-        Ok(cv.cel())
+        self.done(cv).map_err(|e| format!("frame {f} {layer:?}: {e}"))
     }
 
-    /// The sheet's frame f: Behind, then Effect, on one canvas.
-    fn sheet(&self, f: usize, seed: u64) -> Result<Cel, String> {
+    /// The sheet's frame f: Behind, then Effect, on one canvas; and the pixels it lost at the edge.
+    fn sheet(&self, f: usize, seed: u64) -> Result<(Cel, u32), String> {
         let mut cv = Canvas::new(self.sp.w, self.sp.h);
         for layer in [Layer::Behind, Layer::Effect] {
             self.fx.draw(&mut cv, f, seed, layer).map_err(|e| format!("frame {f} {layer:?}: {e}"))?;
         }
-        Ok(cv.cel())
+        self.done(cv).map_err(|e| format!("frame {f}: {e}"))
+    }
+
+    fn done(&self, cv: Canvas) -> Result<(Cel, u32), String> {
+        if self.sp.indexed && cv.l.iter().any(|&v| v != 0.0) {
+            return Err("an indexed effect has no light sheet: light it with `shine` inside `cv.indexed`, not with `cv.glow`".into());
+        }
+        let lost = cv.lost;
+        Ok((cv.cel(), lost))
+    }
+
+    /// The checks of the sheet's own frames, the same for `quick` and the full run.
+    fn check(&self, cols: &[Array3<u8>], lights: &[Array3<f64>], src: Option<PathBuf>) -> Result<Vec<String>, String> {
+        let sp = &self.sp;
+        ex::check(Stack::Flat(cols), ex::Check {
+            light: (!sp.indexed).then_some(Light::F64(Stack::Flat(lights))), looped: sp.looped, hold: sp.hold, src,
+            max_colours: if sp.indexed { Some(INDEXED_COLOURS as f64) } else { sp.steps.map(|_| 48.0) },
+            trim: sp.trim, ..Default::default()
+        })
+    }
+
+    /// The options of a sheet with the effect's act; an indexed effect ships its one sheet, with a palette.
+    fn write<'a>(&self, cols: &'a [Array3<u8>], lights: &'a [Array3<f64>], extra: &Value) -> ex::Write<'a> {
+        let sp = &self.sp;
+        ex::Write {
+            light: (!sp.indexed).then_some(Light::F64(Stack::Flat(lights))), color: (!sp.indexed).then_some(Stack::Flat(cols)), palette: sp.indexed,
+            states: sp.states.clone(), hits: sp.hits.clone(), windup: sp.windup, poses: sp.poses.clone(), target: sp.target.clone(),
+            extra: Some(extra.clone()), hold: sp.hold, ..Default::default()
+        }
     }
 
     /// Light after gain and edge fade (the measured light), then stepped and tinted.
@@ -556,14 +643,14 @@ impl Ctx<'_> {
     }
 
     fn frame(&self, f: usize, seed: u64, gain: f64) -> Result<Frame, String> {
-        let c = self.sheet(f, seed)?;
+        let (c, lost) = self.sheet(f, seed)?;
         let (measured, light) = self.finish_light(&c.light, gain)?;
-        Ok(Frame { fin: pfx::composite(&c.col, &light, None)?, col: c.col, light, measured })
+        Ok(Frame { lost, fin: pfx::composite(&c.col, &light, None)?, col: c.col, light, measured })
     }
 
     fn preview(&self, f: usize, gain: f64, bg: Option<&str>) -> Result<Array3<u8>, String> {
         let sp = &self.sp;
-        let mut cv = Canvas::new(sp.w, sp.h);
+        let mut cv = Canvas { gain, ..Canvas::new(sp.w, sp.h) };
         for layer in [Layer::AuraBack, Layer::Behind, Layer::Caster, Layer::AuraFront, Layer::Effect] {
             self.fx.draw(&mut cv, f, sp.seed, layer).map_err(|e| format!("frame {f} {layer:?}: {e}"))?;
         }
@@ -612,11 +699,7 @@ fn write_variants(ctx: &Ctx, out: &Path, cols: &[Array3<u8>], measured: &[Array2
                       effect's own tones are among it, list them in Spec.ramp", v.name, 100.0 * kept as f64 / opaque as f64);
         }
         pfx::strip(&fins, out.join(format!("{vname}_1x.png")))?;
-        ex::write(out.join("sheets"), &vname, &fins, sp.fps, sp.pivot, sp.looped, ex::Write {
-            light: Some((&vl).into()), color: Some((&vc).into()), states: sp.states.clone(), hits: sp.hits.clone(),
-            windup: sp.windup, poses: sp.poses.clone(), target: sp.target.clone(), extra: Some(extra.clone()), hold: sp.hold,
-            ..Default::default()
-        })?;
+        ex::write(out.join("sheets"), &vname, &fins, sp.fps, sp.pivot, sp.looped, ctx.write(&vc, &vl, extra))?;
         println!("variant: {vname}");
     }
     Ok(())
@@ -671,6 +754,13 @@ pub fn measure(col: &Array3<u8>, l: &Array2<f64>) -> Option<(f64, f64)> {
 #[allow(clippy::too_many_arguments)]
 pub fn write_part(out: &Path, name: &str, cels: &[Cel], ramp: &[String], fps: f64, pivot: P, looped: bool, anchor: &str,
                   more: Value, glow: &str) -> Result<(Value, Vec<String>), String> {
+    part_sheet(out, name, cels, ramp, fps, pivot, looped, anchor, more, glow, false)
+}
+
+/// `write_part`, or for an indexed effect the one sheet with a palette and no light.
+#[allow(clippy::too_many_arguments)]
+fn part_sheet(out: &Path, name: &str, cels: &[Cel], ramp: &[String], fps: f64, pivot: P, looped: bool, anchor: &str,
+              more: Value, glow: &str, indexed: bool) -> Result<(Value, Vec<String>), String> {
     let (mut cols, mut lights, mut fins) = (vec![], vec![], vec![]);
     for c in cels {
         let (h, w) = c.light.dim();
@@ -686,14 +776,24 @@ pub fn write_part(out: &Path, name: &str, cels: &[Cel], ramp: &[String], fps: f6
     let extra = Value::Object(extra);
     fc::check(&extra)?;
     ex::write(out.join("sheets"), name, &fins, fps, pivot, looped, ex::Write {
-        light: Some((&lights).into()), color: Some((&cols).into()), extra: Some(extra), ..Default::default()
+        light: (!indexed).then(|| (&lights).into()), color: (!indexed).then(|| (&cols).into()), palette: indexed,
+        extra: Some(extra), ..Default::default()
     })?;
-    let bad = ex::check(&cols, ex::Check { light: Some((&lights).into()), looped, trim: None, ..Default::default() })?
+    let max_colours = indexed.then_some(INDEXED_COLOURS as f64);
+    let light = (!indexed).then(|| (&lights).into());
+    let bad = ex::check(&cols, ex::Check { light, looped, trim: None, max_colours, ..Default::default() })?
         .into_iter().map(|l| format!("{name}: {l}")).collect();
     let mut e = more.as_object().cloned().unwrap_or_default();
     e.insert("json".into(), json!(format!("{name}.json")));
     let entry = fc::part(&format!("{name}.png"), w as i64, h as i64, cels.len() as i64, fps, pivot, looped, anchor, Some(Value::Object(e)));
     Ok((entry, bad))
+}
+
+/// One line on the frames of an indexed drawing that lost pixels at the edge of the cell, None when none did.
+fn cut_line(what: &str, frames: impl Iterator<Item = (usize, u32)>) -> Option<String> {
+    let cut: Vec<(usize, u32)> = frames.filter(|&(_, lost)| lost > 0).collect();
+    let (at, most) = *cut.iter().max_by_key(|&&(f, lost)| (lost, std::cmp::Reverse(f)))?;
+    Some(format!("{what}{} frames run into the cell edge (most in frame {at}: {most} px cut)", cut.len()))
 }
 
 fn evenly(n: usize, k: usize) -> Vec<usize> {
@@ -718,7 +818,8 @@ fn command(ctx: &Ctx, out: &Path, args: &[String]) -> Result<u8, String> {
         "quick" => {
             // the sheet's own checks only: no previews, gif, parts, page or reseeds; seconds instead of minutes
             let frames = par(sp.n, |f| ctx.frame(f, sp.seed, 1.0))?;
-            let ms: Vec<(f64, f64)> = frames.iter().filter_map(|fr| measure(&fr.col, &fr.measured)).collect();
+            let cut = cut_line("", frames.iter().map(|fr| fr.lost).enumerate());
+            let ms: Vec<(f64, f64)> = frames.iter().filter(|_| !sp.indexed).filter_map(|fr| measure(&fr.col, &fr.measured)).collect();
             if !ms.is_empty() {
                 let cover = np::median(&ms.iter().map(|m| m.0).collect::<Vec<_>>());
                 let mean = np::median(&ms.iter().map(|m| m.1).collect::<Vec<_>>());
@@ -726,10 +827,8 @@ fn command(ctx: &Ctx, out: &Path, args: &[String]) -> Result<u8, String> {
             }
             let cols: Vec<Array3<u8>> = frames.iter().map(|fr| fr.col.clone()).collect();
             let lights: Vec<Array3<f64>> = frames.into_iter().map(|fr| fr.light).collect();
-            let bad = ex::check(&cols, ex::Check {
-                light: Some((&lights).into()), looped: sp.looped, hold: sp.hold, max_colours: sp.steps.map(|_| 48.0),
-                trim: sp.trim, ..Default::default()
-            })?;
+            let mut bad = ctx.check(&cols, &lights, None)?;
+            bad.extend(cut);
             for line in &bad {
                 println!("{line}");
             }
@@ -789,8 +888,10 @@ pub fn run(fx: &(dyn Effect + Sync), dir: &Path, args: &[String]) -> Result<u8, 
     }
 
     let (mut fins, mut cols, mut lights, mut covers, mut means, mut measured) = (vec![], vec![], vec![], vec![], vec![], vec![]);
+    let mut lost = vec![];
     for fr in par(sp.n, |f| ctx.frame(f, sp.seed, 1.0))? {
-        if let Some((cv, mn)) = measure(&fr.col, &fr.measured) {
+        lost.push(fr.lost);
+        if let Some((cv, mn)) = measure(&fr.col, &fr.measured).filter(|_| !sp.indexed) {
             covers.push(cv);
             means.push(mn);
         }
@@ -801,7 +902,9 @@ pub fn run(fx: &(dyn Effect + Sync), dir: &Path, args: &[String]) -> Result<u8, 
     }
     let g = lt::glow_level(&sp.glow).ok_or(format!("glow {} is not subtle, medium or strong", sp.glow))?;
     let (cover, mean) = if covers.is_empty() { (0.0, 0.0) } else { (np::median(&covers), np::median(&means)) };
-    println!("light: cover {:.0} %, mean {:.3} (glow {} mean {} to {}, clarity {})", 100.0 * cover, mean, sp.glow, g.mean.0, g.mean.1, sp.clarity);
+    if !sp.indexed {
+        println!("light: cover {:.0} %, mean {:.3} (glow {} mean {} to {}, clarity {})", 100.0 * cover, mean, sp.glow, g.mean.0, g.mean.1, sp.clarity);
+    }
     let ncol: Vec<f64> = fins.iter().map(|x| ex::colours(x) as f64).collect();
     println!("colours: median {} a frame", np::median(&ncol) as i64);
 
@@ -825,24 +928,26 @@ pub fn run(fx: &(dyn Effect + Sync), dir: &Path, args: &[String]) -> Result<u8, 
     if let (Some(a), Some(foot)) = (&sp.aura, sp.caster_foot) {
         let mut parts = Map::new();
         for (layer, key, lay) in [(Layer::AuraBack, "aura_back", "behind"), (Layer::AuraFront, "aura_front", "front")] {
-            let cels: Vec<Cel> = (0..a.frames)
+            let (cels, lost): (Vec<Cel>, Vec<u32>) = (0..a.frames)
                 .map(|f| ctx.layer(Canvas::at(a.w, a.h, foot[0] - a.pivot[0], foot[1] - a.pivot[1]), f, sp.seed, layer))
-                .collect::<Result<_, String>>()?;
-            let (entry, b) = write_part(&out, &format!("{name}_{key}"), &cels, &sp.light_ramp, sp.fps, a.pivot, false,
-                                        "caster", json!({"layer": lay}), &sp.glow)?;
+                .collect::<Result<Vec<_>, String>>()?.into_iter().unzip();
+            let (entry, b) = part_sheet(&out, &format!("{name}_{key}"), &cels, &sp.light_ramp, sp.fps, a.pivot, false,
+                                        "caster", json!({"layer": lay}), &sp.glow, sp.indexed)?;
+            bad.extend(cut_line(&format!("{name}_{key}: "), lost.into_iter().enumerate()));
             parts.insert(key.into(), entry);
             bad.extend(b);
         }
         extra.insert("parts".into(), Value::Object(parts));
     }
     for pt in &sp.parts {
-        let cels = par(pt.frames, |f| {
+        let (cels, lost): (Vec<Cel>, Vec<u32>) = par(pt.frames, |f| {
             let mut cv = Canvas::at(pt.w, pt.h, pt.origin[0], pt.origin[1]);
             fx.part(&mut cv, &pt.key, f, sp.seed).map_err(|e| format!("part {} frame {f}: {e}", pt.key))?;
-            Ok(cv.cel())
-        })?;
-        let (entry, b) = write_part(&out, &format!("{name}_{}", pt.key), &cels, &sp.light_ramp, sp.fps, pt.pivot, pt.looped,
-                                    &pt.anchor, pt.more.clone(), &sp.glow)?;
+            ctx.done(cv).map_err(|e| format!("part {} frame {f}: {e}", pt.key))
+        })?.into_iter().unzip();
+        let (entry, b) = part_sheet(&out, &format!("{name}_{}", pt.key), &cels, &sp.light_ramp, sp.fps, pt.pivot, pt.looped,
+                                    &pt.anchor, pt.more.clone(), &sp.glow, sp.indexed)?;
+        bad.extend(cut_line(&format!("{name}_{}: ", pt.key), lost.into_iter().enumerate()));
         bad.extend(b);
         let parts = extra.entry("parts").or_insert_with(|| json!({}));
         if let Some(m) = parts.as_object_mut() {
@@ -866,11 +971,7 @@ pub fn run(fx: &(dyn Effect + Sync), dir: &Path, args: &[String]) -> Result<u8, 
     }
     let extra = Value::Object(extra);
     fc::check(&extra)?;
-    let meta = ex::write(out.join("sheets"), name, &fins, sp.fps, sp.pivot, sp.looped, ex::Write {
-        light: Some((&lights).into()), color: Some((&cols).into()), states: sp.states.clone(), hits: sp.hits.clone(),
-        windup: sp.windup, poses: sp.poses.clone(), target: sp.target.clone(), extra: Some(extra.clone()), hold: sp.hold,
-        ..Default::default()
-    })?;
+    let meta = ex::write(out.join("sheets"), name, &fins, sp.fps, sp.pivot, sp.looped, ctx.write(&cols, &lights, &extra))?;
     if let Err(e) = fc::check_projectile(&meta["meta"]["beanfx"]) {
         bad.push(e);
     }
@@ -880,17 +981,19 @@ pub fn run(fx: &(dyn Effect + Sync), dir: &Path, args: &[String]) -> Result<u8, 
     }
 
     let src: PathBuf = dir.join("src").join("main.rs");
-    bad.extend(ex::check(&cols, ex::Check {
-        light: Some((&lights).into()), looped: sp.looped, hold: sp.hold, src: Some(src),
-        max_colours: sp.steps.map(|_| 48.0), trim: sp.trim, ..Default::default()
-    })?);
+    bad.extend(ctx.check(&cols, &lights, Some(src))?);
+    bad.extend(cut_line("", lost.into_iter().enumerate()));
     // every seed's frames drawn in parallel first, then handed to check_seeds in its own order
     let (seeds, step) = ([2u64, 3, 7], 2);
     let order: Vec<(u64, usize)> = seeds.iter().flat_map(|&sd| (0..sp.n).step_by(step).map(move |f| (sd, f))).collect();
-    let mut drawn = par(order.len(), |i| {
+    let (drawn, lost): (Vec<Array3<u8>>, Vec<u32>) = par(order.len(), |i| {
         let (seed, f) = order[i];
-        if seed == sp.seed { Ok(cols[f].clone()) } else { ctx.sheet(f, seed).map(|c| c.col) }
-    })?.into_iter();
+        if seed == sp.seed { Ok((cols[f].clone(), 0)) } else { ctx.sheet(f, seed).map(|(c, lost)| (c.col, lost)) }
+    })?.into_iter().unzip();
+    let mut drawn = drawn.into_iter();
+    for sd in seeds {
+        bad.extend(cut_line(&format!("seed {sd}: "), order.iter().zip(&lost).filter(|(o, _)| o.0 == sd).map(|(o, &l)| (o.1, l))));
+    }
     bad.extend(ex::check_seeds(|_, _| drawn.next().unwrap_or_else(|| Array3::zeros((sp.h, sp.w, 4))), sp.n, &seeds, step)?);
     if let Some(act) = meta.pointer("/meta/beanfx/act") {
         bad.extend(ex::check_act(act, sp.n as i64, sp.fps, sp.looped)?);

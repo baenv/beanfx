@@ -10,12 +10,14 @@ ROOT="${BEANFX_PROJECT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 PIXELFX_URL="https://github.com/patch-gg/pixelfx"
 want_pixelfx=0
 projectile=0
+indexed=0
 draft=""
 kit_status=0
 refresh_kit=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --projectile) projectile=1 ;;
+    --indexed) indexed=1 ;;
     --pixelfx) want_pixelfx=1 ;;
     --draft) draft="${2:-}"; [ -n "$draft" ] || { printf '%s\n' "--draft needs a name"; exit 1; }; shift ;;
     --kit-status) kit_status=1 ;;
@@ -27,6 +29,9 @@ done
 fail=0
 if [ "$projectile" = 1 ] && [ -z "$draft" ]; then
   printf '%s\n' "--projectile needs --draft <name>"; exit 1
+fi
+if [ "$indexed" = 1 ] && { [ -z "$draft" ] || [ "$projectile" = 1 ]; }; then
+  printf '%s\n' "--indexed needs --draft <name> and goes without --projectile"; exit 1
 fi
 if [ $refresh_kit -eq 1 ] && [ -z "$draft" ]; then
   printf '%s\n' "--refresh-kit needs --draft <name>"; exit 1
@@ -114,6 +119,9 @@ TOML
   if [ "$projectile" = 1 ] && [ ! -f "$DDIR/src/main.rs" ]; then
     cp "$SKILL/tools/projectile.rs" "$DDIR/src/main.rs" || exit 1
     say "draft: wrote drafts/$draft/src/main.rs (projectile)"
+  elif [ "$indexed" = 1 ] && [ ! -f "$DDIR/src/main.rs" ]; then
+    cp "$SKILL/tools/indexed.rs" "$DDIR/src/main.rs" || exit 1
+    say "draft: wrote drafts/$draft/src/main.rs (indexed canvas)"
   elif [ ! -f "$DDIR/src/main.rs" ]; then
     cat > "$DDIR/src/main.rs" <<'RS'
 //! Starter draft: a spark that swells and fades in a 32x32 cell over 10 frames. Replace it with the effect.

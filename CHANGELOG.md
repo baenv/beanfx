@@ -3,6 +3,27 @@
 Versions follow `plugins/beanfx/.claude-plugin/plugin.json`. A release is a tag `v<version>` on `main`; see
 `CONTRIBUTING.md`.
 
+## 2.7.0
+
+The indexed style, now the one the brief recommends, and smaller PNG files (2026-12-24). Effects drawn as before keep every
+pixel.
+
+- New style "indexed" (`knobs/style.md`): a pixel holds the number of a tone and light lifts it up its ramp, so a frame holds
+  at most 15 tones and 3 colours of halo and nothing is blended. `Spec.indexed`, `Canvas::indexed` and the module `ix`;
+  `setup.sh --draft <name> --indexed` writes a starter. Such an effect ships one sheet, a PNG with a palette, with no light
+  or colour sheet. The checks hold it to its colours and report a drawing or a light cut at the edge of the cell.
+- Fire and smoke for the indexed style: `Canvas::fire` and `Canvas::smoke` draw a list of `Puff`s as one mass, in flat bands of
+  heat or as lit billows that thin by holes. The module `bl` gives what a blow throws: `Blast`, `Dust` and `Debris`.
+- The brief recommends indexed when the style is open (`knobs/style.md`), and soft for bloom, haze, translucent things, a
+  project whose effects ship a light sheet, and the projectile starter. `setup.sh` without `--indexed` writes a soft draft as before.
+- `knobs!` (module `knob`) declares an effect's settings once; `dr::main_knobs` makes each a `name=value` argument.
+- Every PNG is packed better, with the same pixels: the sheets, strips and contact sheet of one 288x244 effect went from
+  14.5 to 6.1 MB. A full run of that effect takes about 1.5 s longer.
+- New dependency: `libm`, so an indexed effect draws the same bits on every machine and in wasm.
+- `run.sh` finds the compiled kit again with Rust 1.100, whose cargo keeps libraries in another folder. It printed
+  "can't find crate for `beanfx`" and fell back to the slower cargo build.
+- The snapshot tests hash the pixels of a PNG instead of its bytes; kit 2.6.0 wrote the hashes the new kit has to match.
+
 ## 2.6.0
 
 Faster `--fast` drafts, projectile starter, Antigravity/Codex support, and allocation-free light passes (2026-12-22).

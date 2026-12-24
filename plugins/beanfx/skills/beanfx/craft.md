@@ -104,7 +104,7 @@ brief ring; an explosion contracts, flashes a core, throws shards or embers, the
 up (`mo::burst` is that hand-off from flame puffs to smoke puffs; sparks and embers slow with drag, fall, bounce
 and stop with `mo::fly_ground` and `mo::spark`, never fly on at launch speed; rocks tumble and kick dust where they
 land, `mo::chunks`; a blast that leaves a mark scorches the floor, `mo::scorch`, and throws burning brands whose
-small fires die to embers, `mo::brands`); a cloud deck or smoke mass is one continuous field: noise along its flow (a vortex winds tighter
+small fires die to embers, `mo::brands`; on the indexed canvas `cv.fire`, `cv.smoke` and the `Blast`, `Dust` and `Debris` of `bl`, API.md); a cloud deck or smoke mass is one continuous field: noise along its flow (a vortex winds tighter
 near the eye), lit from the source inside or behind it (brightest at the inner rim, darker outward, the belly darker
 than the top), 5 to 7 hard tone steps, solid pixels, a 1 px pale rim where it meets the light;
 a bolt has a bright tip and a ribbon trail with sparkles; rock and ice are faceted with a hard highlight;

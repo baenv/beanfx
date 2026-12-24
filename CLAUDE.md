@@ -28,7 +28,7 @@ S = `plugins/beanfx/skills/beanfx`.
   `S/tools/layers.mjs` (pixelfx colour and light layers).
 - `S/setup.sh`: builds the `beanfx` binary into `<project>/.beanfx/bin/beanfx` (project = git root, else cwd, or
   `BEANFX_PROJECT`). `--draft <name>` scaffolds `drafts/<name>/` (Cargo.toml, `.cargo/config.toml`, a starter
-  `src/main.rs`) and copies the kit into `drafts/<name>/kit/` once. `--kit-status` lists drafts whose kit is behind
+  `src/main.rs`; `--indexed` or `--projectile` pick another starter) and copies the kit into `drafts/<name>/kit/` once. `--kit-status` lists drafts whose kit is behind
   the skill's; `--draft <name> --refresh-kit` recopies one. `--pixelfx` also checks node and clones pixelfx.
 - `S/kit/`: the kit, one Rust crate: library `beanfx` plus the `beanfx` binary (`version`, `gate`, `check`, `sfx`, `palette`). `kit/API.md` lists
   the modules and conventions, `kit/DRAFTS.md` is the guide to writing a draft. Modules in `kit/src/`: `fk` (shapes:
@@ -37,7 +37,7 @@ S = `plugins/beanfx/skills/beanfx`.
   glowing mockup caster and avatar), `tg` (a preview target dummy that reacts to hits), `rig` (a game character as
   the caster), `rf` (an object traced from a reference image), `fc` (view, facing, mirror, heading rows, the cast,
   travel and impact split in the JSON), `dv` (outline, inner lines, spine and scatter points taken from a finished
-  drawing), `dr` (the draft runner: a draft fills a `Spec` and draws an `Effect`, `dr::main` writes every output
+  drawing), `ix` and `knob` (the indexed style, the brief's default: numbered tones, light that climbs the ramp, settings declared once), `bl` (blast, dust and debris for it), `dr` (the draft runner: a draft fills a `Spec` and draws an `Effect`, `dr::main` writes every output
   and runs the checks), `sfx` (sound synthesised from the effect's JSON), `ex` (the sheet grid with pages, its Aseprite-style
   JSON with the act, the checks, the preview page), and `np`, `rng`, `img` for numbers, the seeded generator and PNG
   files. `gate.rs` is the brief gate. The source of truth for the kit is S/kit; every draft carries its own copy.

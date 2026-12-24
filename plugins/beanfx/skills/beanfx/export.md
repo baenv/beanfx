@@ -23,7 +23,8 @@ let meta = ex::write(out, NAME, &finals, FPS, PIVOT, LOOP, ex::Write {
   `<name>_p<k>.json` (its frames and the tags clipped to it); `<name>.json` then lists every frame with its `page`
   and the page files in `meta.beanfx.pages`. Frame names stay unique across pages (`<name> 37`).
   `<name>_light.png` (RGB, add it in the engine) and `<name>_color.png` sit on the same grid, so the engine can
-  dim or drop the glow; the light sheet holds the light as drawn (smooth, or stepped for hard retro).
+  dim or drop the glow; the light sheet holds the light as drawn (smooth, or stepped for hard retro). An indexed effect
+  ships `<name>.png` alone, with a palette: play it as it is.
 - `<name>.json` is the Aseprite "array" layout: `frames[i]` with `filename`, `frame` {x, y, w, h} and `duration`
   in ms, `meta.frameTags` one tag per state (and per heading row, `east`, `east/strike`), and everything beanfx
   adds under `meta.beanfx`: fps, loop, frames, rows, frameSize, pivot, columns, the files, `blend_light`,

@@ -1,0 +1,7 @@
+84f27dadfac56078 beanfx.gif
+ed7dd79dbad0ceea beanfx_1x.png
+c21abbebdb98a58d beanfx_4x_dark.png
+5d9c9e621509caed beanfx_4x_mid.png
+63c108e994e48a48 contact.png
+ec1d9527381bdaaa sheets/beanfx.json
+717c397f5dcdff05 sheets/beanfx.png

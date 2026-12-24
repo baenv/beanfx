@@ -24,9 +24,14 @@ fi
 # Cargo checks freshness, including toolchain changes. Only the small draft
 # needs compiling. Keep the executable separate from Cargo's own artifacts.
 cargo build --release --locked -q --lib --manifest-path "$skill/kit/Cargo.toml" --target-dir "$cache/target" || cargo_run "$@"
+# Older cargos keep the kit's own crates in deps/, cargo 1.100 in build/<package>/<hash>/out.
+libs=(-L "dependency=$release/deps")
+for out in "$release"/build/*/*/out; do
+  [ ! -d "$out" ] || libs+=(-L "dependency=$out")
+done
 mkdir -p "$cache/fast"
 bin="$cache/fast/$draft"
 CARGO_PKG_NAME="$draft" CARGO_MANIFEST_DIR="$PWD" CARGO_PKG_VERSION=0.1.0 \
   rustc --edition=2021 -O --crate-name "${draft//-/_}" src/main.rs \
-  --extern "beanfx=$release/libbeanfx.rlib" -L "dependency=$release/deps" -o "$bin" || cargo_run "$@"
+  --extern "beanfx=$release/libbeanfx.rlib" "${libs[@]}" -o "$bin" || cargo_run "$@"
 exec "$bin" "$@"

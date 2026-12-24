@@ -42,6 +42,12 @@ bright the lit parts are (`lt::glow_level(name)` holds the table):
 | balanced | 0.05 (0.2), r 1.5x the focal part | mist at 0.3 to 0.7 | 20 to 40 % |
 | hazy | 0.12 (0.4), r 50 to 70 | translucent volumes | 40 to 80 % |
 
+**Indexed effects** (`Spec.indexed`, API.md, ix) have no light sheet, so the measure is not printed and the tables below do not
+apply. Light is `cv.shine(c, rx, ry, power)`: at gain 1 the first step starts near 0.2, the second near 0.5, the third near
+0.85. Pools add up, and two steps turn a middle tone white: keep the sum on coloured things under 0.5, or a blow in several
+colours burns out to one white patch. Light the same few emitters, keep one frame of `burst` for the blow, and set the knob for glow on `Lamp.gain` (subtle
+0.6, medium 1.0, strong 1.3).
+
 On the runner the scene pool is one `cv.glow(x, y, r, k)` at the focal part in `Layer::Effect`, its k rising from
 the first number to the peak one with the effect's energy. Add it on the first pass for balanced and hazy; the
 printed cover then says whether r needs one change.

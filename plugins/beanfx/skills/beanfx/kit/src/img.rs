@@ -2,6 +2,7 @@
 //! bit for bit with Pillow. Images are (h, w, c) u8 arrays: c 4 RGBA, 3 RGB, 2 LA, 1 L.
 
 use ndarray::{s, Array3, ArrayView3};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::Path;
@@ -72,13 +73,55 @@ pub fn write(path: impl AsRef<Path>, a: &ArrayView3<u8>) -> Result<(), String> {
         1 => png::ColorType::Grayscale,
         _ => return Err(format!("write: {c} channels")),
     };
+    let data: Vec<u8> = a.iter().copied().collect();
+    save(path, w, h, ct, &data)
+}
+
+/// Writes bytes of one colour type as a PNG, 8 bits a channel.
+pub(crate) fn save(path: &Path, w: usize, h: usize, color: png::ColorType, data: &[u8]) -> Result<(), String> {
+    encode(path, w, h, data, |enc| enc.set_color(color))
+}
+
+/// Writes RGBA bytes as a PNG with a palette when they hold at most 256 colours, alpha included: the same pixels in a
+/// file several times smaller. False, and no file, when they hold more.
+pub(crate) fn save_palette(path: &Path, w: usize, h: usize, rgba: &[u8]) -> Result<bool, String> {
+    let mut seen: HashMap<&[u8], u8> = HashMap::new();
+    let mut colours: Vec<&[u8]> = vec![];
+    let mut index = Vec::with_capacity(w * h);
+    for c in rgba.chunks_exact(4) {
+        let at = match seen.get(c) {
+            Some(&at) => at,
+            None => {
+                let Ok(at) = u8::try_from(colours.len()) else {
+                    return Ok(false);
+                };
+                colours.push(c);
+                seen.insert(c, at);
+                at
+            }
+        };
+        index.push(at);
+    }
+    encode(path, w, h, &index, |enc| {
+        enc.set_color(png::ColorType::Indexed);
+        enc.set_palette(colours.iter().flat_map(|c| [c[0], c[1], c[2]]).collect::<Vec<_>>());
+        enc.set_trns(colours.iter().map(|c| c[3]).collect::<Vec<_>>());
+    })?;
+    Ok(true)
+}
+
+/// The kit's one PNG encoder. png's own defaults are its fastest level over filtered rows; pixel art is runs of equal
+/// pixels, which deflate packs best with the rows left as they are.
+fn encode(path: &Path, w: usize, h: usize, data: &[u8], colour: impl FnOnce(&mut png::Encoder<BufWriter<File>>)) -> Result<(), String> {
     let f = File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut enc = png::Encoder::new(BufWriter::new(f), w as u32, h as u32);
-    enc.set_color(ct);
     enc.set_depth(png::BitDepth::Eight);
+    enc.set_compression(png::Compression::Default);
+    enc.set_filter(png::FilterType::NoFilter);
+    colour(&mut enc);
     let mut wr = enc.write_header().map_err(|e| e.to_string())?;
-    let data: Vec<u8> = a.iter().copied().collect();
-    wr.write_image_data(&data).map_err(|e| e.to_string())
+    wr.write_image_data(data).map_err(|e| e.to_string())?;
+    wr.finish().map_err(|e| e.to_string())
 }
 
 const PRECISION_BITS: u32 = 32 - 8 - 2;

@@ -90,12 +90,7 @@ fn mkdirs(path: &str) -> Result<(), String> {
 
 fn write_png(path: &str, w: usize, h: usize, color: png::ColorType, data: &[u8]) -> Result<(), String> {
     mkdirs(path)?;
-    let file = File::create(path).map_err(|e| format!("{path}: {e}"))?;
-    let mut enc = png::Encoder::new(BufWriter::new(file), w as u32, h as u32);
-    enc.set_color(color);
-    enc.set_depth(png::BitDepth::Eight);
-    let mut wr = enc.write_header().map_err(|e| e.to_string())?;
-    wr.write_image_data(data).map_err(|e| e.to_string())
+    crate::img::save(Path::new(path), w, h, color, data)
 }
 
 fn path_str(p: &Path) -> Result<&str, String> {

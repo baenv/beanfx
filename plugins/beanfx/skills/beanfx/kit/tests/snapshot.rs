@@ -7,7 +7,8 @@
 //! - A new feature adds a case, blessed on the commit that brings it.
 //!
 //! The `calm` and `busy` cases were blessed on kit 2.2.0, before the parallel runner and the 1x gif indexing, so
-//! they prove those two changes left every byte as it was. `variants`, `particles` and `marks` were blessed on 2.3.0.
+//! they prove those two changes left every byte as it was. The PNG lines are hashes of pixels:
+//! kit 2.6.0 wrote them for every case but `indexed`, just before the kit began to pack its PNGs smaller. `variants`, `particles` and `marks` were blessed on 2.3.0.
 
 use beanfx::dr::{self, hash01, hex, Canvas, Effect, Layer, Spec};
 use beanfx::ex;
@@ -179,10 +180,17 @@ impl Effect for Marks {
     }
 }
 
-/// FNV-1a 64 of a file's bytes, as hex.
+/// FNV-1a 64 of a file's bytes, as hex; of a PNG its size and pixels, so a better packed file is the same picture.
 fn hash(path: &Path) -> String {
     let mut h = 0xcbf29ce484222325u64;
-    for b in std::fs::read(path).unwrap() {
+    let bytes = if path.extension().is_some_and(|x| x == "png") {
+        let a = beanfx::img::read_raw(path).unwrap();
+        let (y, x, c) = a.dim();
+        [y, x, c].iter().flat_map(|n| (*n as u32).to_le_bytes()).chain(a.iter().copied()).collect()
+    } else {
+        std::fs::read(path).unwrap()
+    };
+    for b in bytes {
         h = (h ^ b as u64).wrapping_mul(0x100000001b3);
     }
     format!("{h:016x}")
@@ -442,4 +450,14 @@ fn projectile_starter_matches_its_game_parts() {
             assert!(delta < 1e-12, "{} frame {f} light differs by {delta}", part.key);
         }
     }
+}
+
+#[path = "../../tools/indexed.rs"]
+mod indexed;
+
+#[test]
+fn indexed_starter_is_one_sheet_of_few_colours() {
+    let got = case(&indexed::Bloom::default(), "indexed");
+    assert!(got.contains_key("sheets/beanfx.png"));
+    assert!(!got.keys().any(|k| k.contains("_light") || k.contains("_color")), "one sheet: {:?}", got.keys());
 }

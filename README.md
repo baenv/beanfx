@@ -41,6 +41,7 @@ preview page).
 
 ```
 /beanfx a fire burst, 64x64, side view, one-shot, strong glow
+/beanfx a bronze bell drops and tolls three times, 224x208, side view, style: indexed
 /beanfx path/to/reference.png make this a looping aura
 /beanfx --fast side-view firebolt, charge 6 frames, fly 80 px at 192 px/s, 24 fps
 ```
@@ -58,7 +59,7 @@ be drawn on a real sprite: pick "Game character" when the skill asks about a cas
 
 ## Examples
 
-These three ran on Claude Sonnet 5.5. Each time is one run, from the prompt to the first finished sheet, without
+These three, in the soft style, ran on Claude Sonnet 5.5. Each time is one run, from the prompt to the first finished sheet, without
 the wait for usage limits. Average first pass: about 8 min.
 
 ### Five element sword array
@@ -103,6 +104,29 @@ palette: pale jade xianxia (low saturation, white only at the hottest core).
 glow: strong. clarity: hazy. 24 fps.
 caster: nghich_tien_kiem_topdown with a body aura. no sound.
 ```
+
+## Two styles
+
+An effect is drawn in one of two styles. The skill recommends indexed when your brief leaves the style open; write
+`style: indexed` or `style: soft` to choose. Below, the same two effects in both, with the same shapes and motion.
+Both were drawn directly on the kit, with all five phases: windup, release, travel, impact and recovery.
+
+### Soul-quelling bell
+
+<img src="https://raw.githubusercontent.com/baenv/beanfx/media/example_bell.gif" width="100%" alt="A bronze bell forms over a seal, drops, tolls and breaks up, in the soft style on the left and the indexed style on the right">
+
+### Raging wave
+
+<img src="https://raw.githubusercontent.com/baenv/beanfx/media/example_wave.gif" width="100%" alt="A swell rises, curls into a barrel, crashes and drains away, in the soft style on the left and the indexed style on the right">
+
+| | indexed | soft |
+|---|---|---|
+| Look | crisp pixels, flat tones, light in steps | smooth shading, bloom, haze |
+| Colours a frame, bell and wave | 8 and 8 | about 1,600 and 1,400 |
+| Files to load | one PNG with a palette | a colour sheet and an additive light sheet |
+| Size, bell and wave | 148 kB and 109 kB | 1,445 kB and 1,111 kB |
+
+Colours are the median over the frames. Pick soft for bloom, mist and translucent things.
 
 ## Play it in a game
 

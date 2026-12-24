@@ -29,6 +29,8 @@ jobs:
           (cd "$BEANFX_PROJECT/drafts/ci_shot" && bash "$skill/run.sh")
           test -x "$BEANFX_PROJECT/.beanfx/fast/ci_shot"
           node "$skill/tests/test_projectile.mjs" "$BEANFX_PROJECT/drafts/ci_shot/out/sheets/ci_shot.json"
+          bash "$skill/setup.sh" --draft ci_indexed --indexed
+          (cd "$BEANFX_PROJECT/drafts/ci_indexed" && bash "$skill/run.sh" && bash "$skill/run.sh" leaves=16 reach=25 quick)
           bash "$skill/setup.sh" --draft ci_starter
           cd "$BEANFX_PROJECT/drafts/ci_starter" && cargo run --release -q   # not --locked: setup.sh renames the kit package, so the copied lock gets that one entry rewritten
       - name: the browser runtime
